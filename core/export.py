@@ -244,3 +244,92 @@ def build_transcript_pdf(title: str, transcript: str, language: str = "English")
     )
     doc.build(story, canvasmaker=_canvas_factory(footer_left, fonts))
     return buffer.getvalue()
+
+
+def build_analysis_report_pdf(title: str, result: dict, language: str = "English") -> bytes:
+    """Create a structured, readable PDF containing every generated analysis section."""
+    fonts = _fonts()
+    unicode_ok = fonts["unicode"]
+
+    def safe(value):
+        return escape(_clean(str(value or ""), unicode_ok)).replace("\n", "<br/>")
+
+    styles = {
+        "kicker": ParagraphStyle("report-kicker", fontName=fonts["sans_bold"], fontSize=8, leading=11, textColor=BRASS, spaceAfter=8),
+        "title": ParagraphStyle("report-title", fontName=fonts["serif_bold"], fontSize=25, leading=31, textColor=INK, spaceAfter=7),
+        "sub": ParagraphStyle("report-sub", fontName=fonts["sans"], fontSize=8, leading=12, textColor=MUTED, spaceAfter=18),
+        "h2": ParagraphStyle("report-h2", fontName=fonts["sans_bold"], fontSize=13, leading=17, textColor=INK, spaceBefore=15, spaceAfter=8, keepWithNext=True),
+        "body": ParagraphStyle("report-body", fontName=fonts["sans"], fontSize=9, leading=15, textColor=INK, spaceAfter=7),
+        "bullet": ParagraphStyle("report-bullet", fontName=fonts["sans"], fontSize=9, leading=14, textColor=INK, leftIndent=13, firstLineIndent=-9, spaceAfter=6),
+        "muted": ParagraphStyle("report-muted", fontName=fonts["sans"], fontSize=8, leading=12, textColor=MUTED),
+    }
+
+    def section_text(value):
+        raw = str(value or "").strip()
+        if not raw:
+            return [Paragraph("No content was generated for this section.", styles["muted"])]
+        output = []
+        for line in [part.strip() for part in raw.splitlines() if part.strip()]:
+            heading = re.match(r"^#{1,3}\s+(.+)$", line)
+            bullet = re.match(r"^(?:[-*•]|\d+[.)])\s+(.+)$", line)
+            content = heading.group(1) if heading else bullet.group(1) if bullet else line
+            content = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", safe(content))
+            if heading:
+                output.append(Paragraph(content, styles["h2"]))
+            elif bullet:
+                output.append(Paragraph("• " + content, styles["bullet"]))
+            else:
+                output.append(Paragraph(content, styles["body"]))
+        return output
+
+    generated = datetime.now().strftime("%d %B %Y · %H:%M")
+    transcript = str(result.get("transcript", "") or "")
+    summary = str(result.get("summary", "") or "")
+    sections = [
+        ("Executive summary", summary),
+        ("Action items", result.get("action_items", "")),
+        ("Key decisions", result.get("key_decisions", "")),
+        ("Open questions", result.get("open_questions", "")),
+        ("Full transcript", transcript),
+    ]
+
+    meta = Table(
+        [
+            [Paragraph("LANGUAGE", styles["muted"]), Paragraph("WORDS", styles["muted"]), Paragraph("GENERATED", styles["muted"])],
+            [Paragraph(safe(language.upper()), styles["body"]), Paragraph(f"{len(transcript.split()):,}", styles["body"]), Paragraph(safe(generated), styles["body"])],
+        ],
+        colWidths=[55*mm, 45*mm, 55*mm],
+    )
+    meta.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,-1), colors.HexColor("#F6F5FB")),
+        ("BOX", (0,0), (-1,-1), 0.6, RULE),
+        ("INNERGRID", (0,0), (-1,-1), 0.4, RULE),
+        ("LEFTPADDING", (0,0), (-1,-1), 9),
+        ("RIGHTPADDING", (0,0), (-1,-1), 7),
+        ("TOPPADDING", (0,0), (-1,-1), 7),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 7),
+        ("VALIGN", (0,0), (-1,-1), "TOP"),
+    ]))
+
+    story = [
+        Paragraph("AURA  /  RECORDING INTELLIGENCE", styles["kicker"]),
+        Paragraph(safe(title or "Untitled recording"), styles["title"]),
+        Paragraph("A structured report of the insights generated from your recording.", styles["sub"]),
+        meta,
+        Spacer(1, 12),
+    ]
+    for heading, value in sections:
+        story.append(Paragraph(heading, styles["h2"]))
+        story.extend(section_text(value))
+        story.append(Spacer(1, 4))
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=A4, leftMargin=MARGIN_X, rightMargin=MARGIN_X,
+        topMargin=19*mm, bottomMargin=24*mm,
+        title=_clean(title or "Aura analysis report", unicode_ok), author="Aura",
+    )
+    footer = _clean(title or "Aura analysis report", unicode_ok)
+    footer = footer if len(footer) <= 70 else footer[:67] + "..."
+    doc.build(story, canvasmaker=_canvas_factory(footer, fonts))
+    return buffer.getvalue()
