@@ -9,7 +9,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 
 load_dotenv()
 
-def run_pipeline(source :str, language :str = "english") -> dict:
+def run_pipeline(source :str, language :str = "english", analysis_id: str | None = None) -> dict:
     print("starting AI Video Assistant")
 
     chunks = process_input(source)
@@ -26,7 +26,7 @@ def run_pipeline(source :str, language :str = "english") -> dict:
     decisions = extract_key_decisions(transcript)
     questions = extract_questions(transcript)
     
-    rag_chain = build_rag_chain(transcript)
+    rag_chain = build_rag_chain(transcript, collection_name=f"meeting_{analysis_id}" if analysis_id else None)
 
     return {
         "title": title,
