@@ -73,6 +73,23 @@ export function askAura(id: string, question: string) {
   });
 }
 
-export function exportUrl(id: string, format: "txt" | "pdf" = "txt") {
-  return `${API_BASE}/api/analysis/${id}/export?format=${format}`;
+export async function downloadAnalysisPdf(id: string) {
+  const { data } = await supabase?.auth.getSession() ?? { data: { session: null } };
+  const headers = new Headers();
+  if (data.session?.access_token) headers.set("Authorization", `Bearer ${data.session.access_token}`);
+  const response = await fetch(`${API_BASE}/api/analysis/${id}/export?format=pdf`, { headers });
+  if (!response.ok) {
+    let message = `PDF export failed (${response.status})`;
+    try { const body = await response.json(); message = body.detail || message; } catch { /* fallback */ }
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `aura-${id}.pdf`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
