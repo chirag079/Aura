@@ -297,8 +297,8 @@ def export_transcript(job_id: str, request: Request, format: str = "txt"):
         return Response(transcript, media_type="text/plain; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{safe_title}.txt"'})
     if format == "pdf":
-        from core.export import build_transcript_pdf
-        pdf = build_transcript_pdf(title, transcript, job.get("language", "English"))
+        from core.export import build_analysis_report_pdf
+        pdf = build_analysis_report_pdf(title, result, job.get("language", "English"))
         return Response(pdf, media_type="application/pdf",
                         headers={"Content-Disposition": f'attachment; filename="{safe_title}.pdf"'})
     raise HTTPException(status_code=400, detail="Supported export formats: txt, pdf.")
