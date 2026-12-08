@@ -6,7 +6,7 @@ import os
 
 # asudio segment to be used for chunking the audio later on
 
-DOWNLOAD_DIR='downloads'
+DOWNLOAD_DIR=os.getenv('DOWNLOAD_DIR', os.path.join(os.getenv('AURA_DATA_DIR', '.'), 'downloads'))
 os.makedirs(DOWNLOAD_DIR,exist_ok=1)
 
 def download_youtube_audio(url:str)->str:
