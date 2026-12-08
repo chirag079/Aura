@@ -18,8 +18,8 @@ def get_llm():
 def format_docs(docs):
     return '\n\n'.join([doc.page_content for doc in docs])
 
-def build_rag_chain(transcript:str):
-    vector_store=build_vector_store(transcript)
+def build_rag_chain(transcript:str, collection_name:str|None=None):
+    vector_store=build_vector_store(transcript, collection_name=collection_name)
     retriever=get_retriever(vector_store,k=5)
     llm=get_llm()
     prompt=ChatPromptTemplate.from_messages(
