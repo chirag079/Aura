@@ -265,23 +265,33 @@ def build_analysis_report_pdf(title: str, result: dict, language: str = "English
     }
 
     def section_text(value):
-        raw = str(value or "").strip()
+        raw = str(value or "").replace("\r", "").strip()
         if not raw:
             return [Paragraph("No content was generated for this section.", styles["muted"])]
+
+        # Split common one-line LLM output into readable labelled sections.
+        raw = re.sub(r"\s+(?=\*\*[^*]+\*\*\s*(?:[:—–-]))", "\n", raw)
+        raw = re.sub(r"\s+(?=(?:[-•]|\d+[.)])\s+)", "\n", raw)
         output = []
         for line in [part.strip() for part in raw.splitlines() if part.strip()]:
             heading = re.match(r"^#{1,3}\s+(.+)$", line)
             bullet = re.match(r"^(?:[-*•]|\d+[.)])\s+(.+)$", line)
+            label = re.match(r"^\*\*([^*]+)\*\*\s*[:—–-]\s*(.*)$", line)
             content = heading.group(1) if heading else bullet.group(1) if bullet else line
-            content = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", safe(content))
-            if heading:
-                output.append(Paragraph(content, styles["h2"]))
-            elif bullet:
-                output.append(Paragraph("• " + content, styles["bullet"]))
+            if label:
+                output.append(Paragraph(safe(label.group(1)), styles["h2"]))
+                if label.group(2):
+                    formatted = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", safe(label.group(2)))
+                    output.append(Paragraph(formatted, styles["body"]))
             else:
-                output.append(Paragraph(content, styles["body"]))
+                content = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", safe(content))
+                if heading:
+                    output.append(Paragraph(content, styles["h2"]))
+                elif bullet:
+                    output.append(Paragraph("• " + content, styles["bullet"]))
+                else:
+                    output.append(Paragraph(content, styles["body"]))
         return output
-
     generated = datetime.now().strftime("%d %B %Y · %H:%M")
     transcript = str(result.get("transcript", "") or "")
     summary = str(result.get("summary", "") or "")
