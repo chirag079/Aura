@@ -88,7 +88,7 @@ def _create_job(language: str, source_type: str, source_path: str, user_id: str)
             "id": job_id, "status": "queued", "progress": 0,
             "stage": "Queued for analysis", "language": language,
             "source_type": source_type, "created_at": now,
-            "updated_at": now, "source_path": source_path, "user_id": user_id, "user_id": user_id,
+            "updated_at": now, "source_path": source_path, "user_id": user_id,
         }
     return job_id
 
