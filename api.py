@@ -9,11 +9,12 @@ import tempfile
 import threading
 import uuid
 import json
+import re
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -139,14 +140,42 @@ def health():
     return {"status": "ok", "service": "aura-api"}
 
 
+def _normalize_youtube_url(raw_url: str) -> str:
+    """Validate supported YouTube URL forms and return a canonical watch URL."""
+    try:
+        parsed = urlparse(raw_url.strip())
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme not in {"http", "https"}:
+            raise ValueError("Unsupported URL scheme")
+
+        video_id = None
+        if host in {"youtu.be", "www.youtu.be"}:
+            video_id = parsed.path.strip("/").split("/")[0]
+        elif host in {
+            "youtube.com", "www.youtube.com", "m.youtube.com",
+            "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com",
+        }:
+            parts = [part for part in parsed.path.split("/") if part]
+            if parsed.path.rstrip("/") == "/watch":
+                video_id = parse_qs(parsed.query).get("v", [None])[0]
+            elif len(parts) >= 2 and parts[0] in {"shorts", "embed", "live", "v"}:
+                video_id = parts[1]
+
+        # YouTube video IDs are 11 URL-safe characters.
+        if not video_id or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+            raise ValueError("Missing or invalid video ID")
+        return f"https://www.youtube.com/watch?v={video_id}"
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail="Enter a valid YouTube video URL (youtube.com/watch, youtu.be, Shorts, or live link).",
+        )
+
+
 @app.post("/api/analysis", status_code=202)
 def create_youtube_analysis(payload: YouTubeAnalysis, background_tasks: BackgroundTasks, request: Request):
-    parsed = urlparse(payload.url)
-    host = (parsed.hostname or "").lower()
-    allowed = host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com"}
-    if parsed.scheme not in {"http", "https"} or not allowed:
-        raise HTTPException(status_code=400, detail="Provide a valid YouTube URL.")
-    job_id = _create_job(payload.language, "youtube", payload.url, request.state.user_id)
+    normalized_url = _normalize_youtube_url(payload.url)
+    job_id = _create_job(payload.language, "youtube", normalized_url, request.state.user_id)
     background_tasks.add_task(_run_analysis, job_id)
     return {"id": job_id, "status": "queued"}
 
