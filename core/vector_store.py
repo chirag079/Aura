@@ -5,7 +5,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 
-CHROMA_DIR='vector_db'
+CHROMA_DIR=os.getenv('CHROMA_DIR', os.path.join(os.getenv('AURA_DATA_DIR', '.'), 'vector_db'))
 COLLECTION_NAME='meeting_transcript'
 EMBEDDING_MODEL='all-MiniLM-L6-v2'
 
