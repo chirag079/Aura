@@ -8,6 +8,8 @@ import shutil
 import tempfile
 import threading
 import uuid
+import json
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -37,6 +39,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def require_supabase_user(request, call_next):
+    if request.url.path.startswith("/api/analysis") and request.method != "OPTIONS":
+        supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+        anon_key = os.getenv("SUPABASE_ANON_KEY", "")
+        authorization = request.headers.get("authorization", "")
+        if not supabase_url or not anon_key:
+            return Response(content=json.dumps({"detail": "Authentication is not configured on the API."}), status_code=503, media_type="application/json")
+        if not authorization.startswith("Bearer "):
+            return Response(content=json.dumps({"detail": "Sign in to use Aura."}), status_code=401, media_type="application/json")
+        token = authorization.split(" ", 1)[1].strip()
+        validation = urllib.request.Request(f"{supabase_url}/auth/v1/user", headers={"apikey": anon_key, "Authorization": f"Bearer {token}"})
+        try:
+            with urllib.request.urlopen(validation, timeout=8) as response:
+                if response.status != 200:
+                    raise ValueError("Invalid session")
+        except Exception:
+            return Response(content=json.dumps({"detail": "Your session is invalid or expired. Please sign in again."}), status_code=401, media_type="application/json")
+    return await call_next(request)
 
 _jobs: dict[str, dict[str, Any]] = {}
 _rag_chains: dict[str, Any] = {}
