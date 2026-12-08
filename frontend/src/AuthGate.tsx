@@ -45,7 +45,7 @@ export default function AuthGate() {
   };
 
   if (loading) return <div className="auth-loading">Loading Aura…</div>;
-  if (session) return <><div className="auth-session-bar"><span>Signed in as <b>{session.user.email}</b></span><button onClick={() => supabase?.auth.signOut()}>Sign out</button></div><App /></>;
+  if (session) return <App userEmail={session.user.email || ""} />;
   return <div className="public-site">
     <header className="public-nav"><a className="public-brand" href="#"><span><AudioLines/></span>aura<span className="brand-dot">.</span></a><nav><a href="#features">Features</a><a href="#how">How it works</a></nav><button className="public-nav-cta" onClick={() => { setMode('signin'); document.getElementById('auth-card')?.scrollIntoView({ behavior: 'smooth' }); }}>Sign in <ArrowRight size={15}/></button></header>
     <main>
