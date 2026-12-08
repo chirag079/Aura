@@ -1,146 +1,133 @@
+"""Groq-hosted speech transcription for Aura.
 
-import whisper
+English audio is transcribed in English. Hinglish audio is translated to
+English, preserving the previous Sarvam pipeline's English-output behaviour.
+"""
 import os
-import requests
-from pydub import AudioSegment
+from pathlib import Path
+
 from dotenv import load_dotenv
+from groq import Groq
 
 load_dotenv()
 
+GROQ_STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo")
+GROQ_TRANSLATION_MODEL = os.getenv("GROQ_TRANSLATION_MODEL", "whisper-large-v3")
+MAX_GROQ_AUDIO_BYTES = int(os.getenv("MAX_GROQ_AUDIO_BYTES", str(24 * 1024 * 1024)))
 
-WHISPER_MODEL=os.getenv('WHISPER_MODEL','small')
-
-SARVAM_PIECE_SECONDS=25
-
-SARVAM_API_KEY=os.getenv('SARVAM_API_KEY')
-SARVAM_SST_TRANSLATE_URL='https://api.sarvam.ai/speech-to-text-translate'
-SARVAM_MODEL=os.getenv("SARVAM_STT_MODEL", "saaras:v2.5")
-
-_model=None
-
-def load_model():
-    global _model
-
-    # downloads the model only once rest time it wont download
-    if _model is None:
-        print(f'Loading Whisper Model : {WHISPER_MODEL} ...')
-        _model=whisper.load_model(WHISPER_MODEL)
-        print('Whisper model loaded ...')
-    return _model
+_client = None
 
 
+def _get_client() -> Groq:
+    """Create the API client lazily so importing the pipeline needs no key."""
+    global _client
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise RuntimeError(
+            "GROQ_API_KEY is not configured. Add it to the Render environment variables."
+        )
+    if _client is None:
+        _client = Groq(api_key=api_key, timeout=180.0, max_retries=3)
+    return _client
 
-def transcribe_chunk_whisper(chunk_path:str)->str:
-    model=load_model()
 
-    result=model.transcribe(chunk_path, task='transcribe')
-    return result['text']
+def transcribe_chunk_groq(chunk_path: str, language: str = "english") -> str:
+    """Transcribe one bounded-size WAV chunk through Groq's hosted Whisper API."""
+    path = Path(chunk_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Audio chunk not found: {path.name}")
 
-
-
-def _send_to_sarvam(piece_path: str) -> str:
-    """Send one <=30s WAV file to Sarvam and return English transcript."""
-
-    headers = {
-        'api-subscription-key': SARVAM_API_KEY
-    }
-
-    with open(piece_path, 'rb') as f:
-
-        files = {
-            'file': (
-                os.path.basename(piece_path),
-                f,
-                'audio/wav'
-            )
-        }
-
-        data = {
-            'model': 'saaras:v4',
-            'mode': 'translate'
-        }
-
-        response = requests.post(
-            'https://api.sarvam.ai/speech-to-text',
-            headers=headers,
-            files=files,
-            data=data,
-            timeout=120
+    size_bytes = path.stat().st_size
+    if size_bytes > MAX_GROQ_AUDIO_BYTES:
+        raise ValueError(
+            f"Audio chunk is {size_bytes / (1024 * 1024):.1f} MB; "
+            f"the configured Groq upload limit is "
+            f"{MAX_GROQ_AUDIO_BYTES / (1024 * 1024):.0f} MB. "
+            "Reduce AUDIO_CHUNK_MINUTES and retry."
         )
 
-    if not response.ok:
-        print(f"Sarvam Error: {response.status_code}")
-        print(response.text)
-        response.raise_for_status()
+    client = _get_client()
+    normalized_language = language.strip().lower()
 
-    result = response.json()
+    try:
+        # Pass the open file handle: avoid reading the entire audio file into
+        # an additional Python bytes object before the SDK uploads it.
+        with path.open("rb") as audio_file:
+            if normalized_language == "hinglish":
+                # The previous Sarvam path returned English translations.
+                # Groq's translation endpoint keeps that output contract.
+                response = client.audio.translations.create(
+                    file=(path.name, audio_file),
+                    model=GROQ_TRANSLATION_MODEL,
+                    response_format="json",
+                    temperature=0.0,
+                )
+            else:
+                response = client.audio.transcriptions.create(
+                    file=(path.name, audio_file),
+                    model=GROQ_STT_MODEL,
+                    language="en" if normalized_language == "english" else None,
+                    response_format="json",
+                    temperature=0.0,
+                )
+    except Exception as exc:
+        # Keep provider failures actionable without logging credentials or
+        # audio contents.
+        raise RuntimeError(
+            f"Groq {'translation' if normalized_language == 'hinglish' else 'transcription'} "
+            f"request failed ({type(exc).__name__}): {exc}"
+        ) from exc
 
-    print("Detected language:", result.get("language_code"))
-
-    return result.get("transcript", "")
-
-
-
-
-
-def transcribe_chunk_sarvam(chunk_path:str)->str:
-    '''
-    sarvam sync api only accepts <=30s audio, we split this chunk into 25 second pieces, send each separately and join the transcript
-    '''
-
-    if not SARVAM_API_KEY:
-        raise RuntimeError('sarvam api key not set / .env')
-
-    audio=AudioSegment.from_wav(chunk_path)
-    pieces_ms=SARVAM_PIECE_SECONDS*1000
-
-    full_text=''
-    total_pieces=(len(audio)+pieces_ms-1)//pieces_ms
-
-    for i, start in enumerate(range(0,len(audio),pieces_ms)):
-        piece=audio[start:start+pieces_ms]
-        piece_path=f'{chunk_path}_sv_{i}.wav'
-        piece.export(piece_path,format='wav')
-
-        try:
-            print(f'    -> SARVAM piece {i+1}/{total_pieces} ...')
-            full_text+=_send_to_sarvam(piece_path)+' '
-        finally:
-            if os.path.exists(piece_path):
-                os.remove(piece_path)
-    return full_text.strip()
+    text = getattr(response, "text", "")
+    if not isinstance(text, str) or not text.strip():
+        raise RuntimeError("Groq returned an empty transcription for an audio chunk.")
+    return text.strip()
 
 
+def transcribe_chunk(chunk_path: str, language: str = "english") -> str:
+    """Compatibility wrapper used by the existing Aura pipeline."""
+    if language.strip().lower() not in {"english", "hinglish"}:
+        raise ValueError("Unsupported language. Choose 'english' or 'hinglish'.")
+    return transcribe_chunk_groq(chunk_path, language)
 
 
+def transcribe_all(chunks: list[str], language: str = "english") -> str:
+    """Transcribe chunks sequentially and clean temporary audio files afterward."""
+    if not chunks:
+        raise ValueError("No audio chunks were generated for transcription.")
 
-def transcribe_chunk(chunk_path:str, language:str='english')->str:
-    '''
-    Route the chunk to suitable engine depending on whether the language is hinglish or english
-    '''
-
-    if language.lower()=='english':
-        return transcribe_chunk_whisper(chunk_path)
-    return transcribe_chunk_sarvam(chunk_path)
-
-
-    
-
-def transcribe_all(chunks:list, language:str='english')->str:
-
-    full_transcript = "" 
-
-    engine = "Sarvam AI" if language.lower() == "hinglish" else "Whisper"
+    engine = "Groq Whisper translation" if language.lower() == "hinglish" else "Groq Whisper"
     print(f"Using {engine} for transcription.")
 
-    for i, chunk in enumerate(chunks):  
+    transcript_parts = []
+    try:
+        for index, chunk in enumerate(chunks, start=1):
+            print(f"Transcribing chunk {index}/{len(chunks)}...")
+            transcript_parts.append(transcribe_chunk(chunk, language=language))
 
-        print(f"Transcribing chunk {i + 1}/{len(chunks)}...")
+        transcript = " ".join(part for part in transcript_parts if part).strip()
+        if not transcript:
+            raise RuntimeError("Transcription completed but no speech was detected.")
+        print("Transcription complete.")
+        return transcript
+    finally:
+        # Chunk files and the intermediate WAV are temporary. The uploaded
+        # original is separately removed by the API worker.
+        wav_path = None
+        if chunks:
+            first_chunk = Path(chunks[0])
+            marker = "_chunk_"
+            if marker in first_chunk.name:
+                wav_path = first_chunk.with_name(first_chunk.name.split(marker, 1)[0])
 
-        text = transcribe_chunk(chunk, language=language)  
+        for chunk in chunks:
+            try:
+                Path(chunk).unlink(missing_ok=True)
+            except OSError as exc:
+                print(f"Could not remove temporary chunk {Path(chunk).name}: {exc}")
 
-        full_transcript += text + " "  
-
-    print("Transcription complete.")
-
-    return full_transcript.strip()  
+        if wav_path is not None:
+            try:
+                wav_path.unlink(missing_ok=True)
+            except OSError as exc:
+                print(f"Could not remove intermediate WAV {wav_path.name}: {exc}")
