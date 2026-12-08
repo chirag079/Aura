@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Activity, ArrowDownToLine, ArrowLeft, ArrowRight, AudioLines, CheckCircle2, Clock3, FileAudio, FileText, Film, FolderOpen, LayoutDashboard, ListChecks, LoaderCircle, LogOut, Menu, MessageCircle, Moon, Plus, Search, Send, Settings2, Sparkles, Sun, Upload, WandSparkles, X, Youtube } from 'lucide-react';
-import { AnalysisJob, AnalysisResult, askAura, createFileAnalysis, createYouTubeAnalysis, getAnalysis, listAnalyses } from './api';
+import { AnalysisJob, AnalysisResult, askAura, createFileAnalysis, getAnalysis, listAnalyses } from './api';
 import { supabase } from './supabase';
 
 type Page = 'overview' | 'recordings' | 'actions' | 'search' | 'settings';
@@ -42,8 +42,6 @@ export default function App() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState(false);
-  const [source, setSource] = useState<'youtube' | 'file'>('youtube');
-  const [url, setUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [language, setLanguage] = useState('english');
   const [submitting, setSubmitting] = useState(false);
@@ -102,12 +100,11 @@ export default function App() {
   };
 
   const analyze = async () => {
-    if (source === 'youtube' && !url.trim()) { notify('Paste a YouTube URL first.'); return; }
-    if (source === 'file' && !file) { fileRef.current?.click(); return; }
+    if (!file) { fileRef.current?.click(); return; }
     setSubmitting(true);
     try {
-      const job = source === 'youtube' ? await createYouTubeAnalysis(url.trim(), language) : await createFileAnalysis(file!, language);
-      setModal(false); setUrl(''); setFile(null); setPage('recordings');
+      const job = await createFileAnalysis(file, language);
+      setModal(false); setFile(null); setPage('recordings');
       await refresh(true);
       setSelectedId(job.id);
       notify('Your recording is in the processing queue.');
@@ -160,7 +157,7 @@ export default function App() {
             <div className="aura-page-heading"><div><div className="aura-eyebrow"><span/> YOUR INTELLIGENCE WORKSPACE</div><h1>Your conversations.<br/><em>Your next move.</em></h1><p>One clear place for every recording, decision and follow-up.</p></div><button className="aura-primary" onClick={() => setModal(true)}><Plus/> New analysis</button></div>
             <section className="aura-hero">
               <div className="aura-hero-orb orb-one"/><div className="aura-hero-orb orb-two"/>
-              <div className="aura-hero-copy"><span className="aura-hero-kicker"><WandSparkles size={14}/> MEETING INTELLIGENCE, IN MOTION</span><h2>Less replaying.<br/><em>More moving forward.</em></h2><p>Bring in a video or recording. Aura turns the conversation into a searchable source of truth.</p><button onClick={() => setModal(true)}>Start with a recording <ArrowRight size={16}/></button><div className="aura-hero-tags"><span>01 · Transcribe</span><span>02 · Understand</span><span>03 · Act</span></div></div>
+              <div className="aura-hero-copy"><span className="aura-hero-kicker"><WandSparkles size={14}/> MEETING INTELLIGENCE, IN MOTION</span><h2>Less replaying.<br/><em>More moving forward.</em></h2><p>Upload a recording. Aura turns the conversation into a searchable source of truth.</p><button onClick={() => setModal(true)}>Start with a recording <ArrowRight size={16}/></button><div className="aura-hero-tags"><span>01 · Transcribe</span><span>02 · Understand</span><span>03 · Act</span></div></div>
               <div className="aura-hero-art" aria-hidden="true"><div className="aura-ring ring-a"/><div className="aura-ring ring-b"/><div className="aura-art-core"><AudioLines/></div><div className="aura-wave">{Array.from({length:34},(_,i)=><i key={i} style={{'--bar':(10+Math.abs(Math.sin(i*.52))*40)+'px'} as CSSProperties}/>)}</div><div className="aura-art-label"><Sparkles size={14}/> Conversation → clarity</div></div>
             </section>
             {error && <div className="aura-error"><span>{error}</span><button onClick={() => void refresh()}>Retry</button></div>}
@@ -186,7 +183,7 @@ export default function App() {
             {selectedId && current ? <RecordingDetail job={current} tab={detailTab} setTab={setDetailTab} onBack={() => setSelectedId(null)} onExport={exportReport} chatMessages={chatMessages} chatInput={chatInput} setChatInput={setChatInput} ask={ask} chatBusy={chatBusy}/> :
             <><div className="aura-page-heading compact"><div><div className="aura-eyebrow"><span/> YOUR LIBRARY</div><h1>Recordings <em>library.</em></h1><p>Every analysis you've created, with its current processing status.</p></div><button className="aura-primary" onClick={() => setModal(true)}><Plus/> New analysis</button></div>
               <div className="aura-toolbar"><div className="aura-searchbox"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search titles, summaries and transcripts…"/></div><button className="aura-secondary" onClick={() => void refresh()}>{refreshing ? <LoaderCircle className="aura-spin"/> : 'Refresh history'}</button></div>
-              <div className="aura-surface aura-library">{loading ? <div className="aura-empty"><LoaderCircle className="aura-spin"/> Loading analyses…</div> : searchable.length ? searchable.map(job=><JobRow key={job.id} job={job} onClick={() => void openJob(job)} large/>) : <EmptyState icon={<FolderOpen/>} title={query ? 'No matching recordings' : 'No recordings yet'} copy={query ? 'Try another search term.' : 'Upload an audio/video file or paste a YouTube link to create your first analysis.'} action={query ? undefined : 'Create an analysis'} onAction={() => setModal(true)}/>}</div>
+              <div className="aura-surface aura-library">{loading ? <div className="aura-empty"><LoaderCircle className="aura-spin"/> Loading analyses…</div> : searchable.length ? searchable.map(job=><JobRow key={job.id} job={job} onClick={() => void openJob(job)} large/>) : <EmptyState icon={<FolderOpen/>} title={query ? 'No matching recordings' : 'No recordings yet'} copy={query ? 'Try another search term.' : 'Upload an audio or video file to create your first analysis.'} action={query ? undefined : 'Create an analysis'} onAction={() => setModal(true)}/>}</div>
             </>}
           </motion.section>}
 
@@ -210,8 +207,7 @@ export default function App() {
       </div>
     </main>
 
-    <AnimatePresence>{modal && <motion.div className="aura-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false);}}><motion.div className="aura-modal" initial={{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:12}}><div className="aura-modal-head"><div><div className="aura-eyebrow"><span/> NEW ANALYSIS</div><h2>Bring a conversation in.</h2><p>Start with a YouTube URL or a recording from your device.</p></div><button className="aura-icon-button" onClick={()=>setModal(false)}><X/></button></div><div className="aura-source-switch"><button className={source==='youtube'?'selected':''} onClick={()=>setSource('youtube')}><Youtube/> YouTube URL</button><button className={source==='file'?'selected':''} onClick={()=>setSource('file')}><Upload/> Upload file</button></div>
-      {source==='youtube' ? <label className="aura-field">VIDEO URL<div><Youtube/><input value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…"/></div></label> : <div className="aura-upload-zone" onClick={()=>fileRef.current?.click()}><input ref={fileRef} type="file" hidden accept=".mp3,.mp4,.wav,.m4a,.mov,.mkv,.webm" onChange={e=>setFile(e.target.files?.[0] || null)}/><Upload/><b>{file ? file.name : 'Choose a recording to upload'}</b><span>{file ? (file.size/1048576).toFixed(1)+' MB · Ready to analyze' : 'MP3, MP4, WAV, M4A, MOV, MKV or WEBM'}</span></div>}
+    <AnimatePresence>{modal && <motion.div className="aura-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false);}}><motion.div className="aura-modal" initial={{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:12}}><div className="aura-modal-head"><div><div className="aura-eyebrow"><span/> NEW ANALYSIS</div><h2>Bring a conversation in.</h2><p>Upload an audio or video recording from your device.</p></div><button className="aura-icon-button" onClick={()=>setModal(false)}><X/></button></div><div className="aura-upload-zone" onClick={()=>fileRef.current?.click()}><input ref={fileRef} type="file" hidden accept=".mp3,.mp4,.wav,.m4a,.mov,.mkv,.webm" onChange={e=>setFile(e.target.files?.[0] || null)}/><Upload/><b>{file ? file.name : 'Choose an audio or video file'}</b><span>{file ? (file.size/1048576).toFixed(1)+' MB · Ready to analyze' : 'MP3, MP4, WAV, M4A, MOV, MKV or WEBM'}</span></div>
       <label className="aura-field">TRANSCRIPTION LANGUAGE<select value={language} onChange={e=>setLanguage(e.target.value)}><option value="english">English</option><option value="hinglish">Hinglish</option></select></label>
       <div className="aura-modal-footer"><span><Clock3/> Analysis runs on your Aura API</span><button className="aura-primary" disabled={submitting} onClick={()=>void analyze()}>{submitting ? <LoaderCircle className="aura-spin"/> : <Sparkles/>} {submitting ? 'Starting…' : 'Start analysis'} <ArrowRight/></button></div></motion.div></motion.div>}</AnimatePresence>
     <AnimatePresence>{toast && <motion.div className="aura-toast" initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={{opacity:0}}><CheckCircle2/>{toast}</motion.div>}</AnimatePresence>
