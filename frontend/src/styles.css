@@ -493,3 +493,211 @@
 @keyframes authPop{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:760px){.public-hero{min-height:auto;padding-top:58px;padding-bottom:78px}.public-copy h1{font-size:clamp(46px,11vw,66px);letter-spacing:-3px}.public-preview{max-width:100%}.auth-overlay{padding:14px}.auth-dialog{padding:32px 22px 25px}}
 @media(prefers-reduced-motion:reduce){.auth-dialog,.auth-overlay{animation:none!important}}
+
+
+/* =========================================================
+   AURA MONOCHROME — unified design system
+   A restrained graphite / porcelain palette across every surface.
+   ========================================================= */
+:root{
+  --mono-ink:#202124;--mono-ink-2:#3b3d40;--mono-muted:#77797d;
+  --mono-line:#e7e7e5;--mono-paper:#f6f6f4;--mono-white:#fff;
+  --mono-dark:#171819;--mono-dark-surface:#222426;--mono-dark-line:#36383a;
+  --mono-accent:#303236;--mono-soft:#efefed;
+}
+.aura-app{
+  --bg:var(--mono-paper)!important;--surface:var(--mono-white)!important;
+  --surface2:#f0f0ee!important;--text:var(--mono-ink)!important;
+  --muted:var(--mono-muted)!important;--line:var(--mono-line)!important;
+  --accent:#303236!important;--accent2:#eeeeec!important;
+  background:#f6f6f4!important;color:#202124!important;
+  font-family:'Plus Jakarta Sans','DM Sans',sans-serif;
+}
+.aura-app.dark{
+  --bg:#171819!important;--surface:#222426!important;--surface2:#292b2d!important;
+  --text:#f2f2f0!important;--muted:#a2a3a4!important;--line:#36383a!important;
+  --accent:#e8e8e6!important;--accent2:#343638!important;
+  background:#171819!important;color:#f2f2f0!important;
+}
+.aura-app *{--tw-ring-color:#8c8d8f}
+.aura-app .aura-sidebar,.aura-app .aura-topbar{
+  background:#fff!important;border-color:#e7e7e5!important;box-shadow:none!important;
+}
+.aura-app.dark .aura-sidebar,.aura-app.dark .aura-topbar{
+  background:#1d1f20!important;border-color:#36383a!important;
+}
+.aura-app .aura-brand{color:#202124!important}
+.aura-app .aura-brand>span:first-child{
+  background:#252628!important;color:#fff!important;box-shadow:none!important;animation:none!important;
+}
+.aura-app .aura-brand .brand-period{color:#77797d!important}
+.aura-app .aura-workspace-chip{background:#f5f5f3!important;border:1px solid #e8e8e5!important}
+.aura-app.dark .aura-workspace-chip{background:#27292b!important;border-color:#3b3d3f!important}
+.aura-app .workspace-letter,.aura-app .profile-avatar{background:#e9e9e7!important;color:#303236!important}
+.aura-app.dark .workspace-letter,.aura-app.dark .profile-avatar{background:#3a3c3e!important;color:#f4f4f2!important}
+.aura-app .aura-create,.aura-app .aura-primary,.aura-app .aura-pdf-button,
+.aura-app .aura-hero-copy button{
+  background:#292b2d!important;color:#fff!important;border:1px solid #292b2d!important;
+  box-shadow:0 5px 14px #17181912!important;border-radius:12px!important;
+}
+.aura-app .aura-create:hover,.aura-app .aura-primary:hover,.aura-app .aura-pdf-button:hover,
+.aura-app .aura-hero-copy button:hover{background:#444648!important;transform:translateY(-2px)}
+.aura-app .aura-nav button{color:#737579!important}
+.aura-app .aura-nav button svg,.aura-app .aura-nav button:nth-child(n) svg{color:#77797d!important}
+.aura-app .aura-nav button.active{
+  color:#202124!important;background:#eeeeec!important;box-shadow:inset 2px 0 #303236!important;
+}
+.aura-app.dark .aura-nav button{color:#a7a8aa!important}
+.aura-app.dark .aura-nav button.active{background:#303234!important;color:#fff!important;box-shadow:inset 2px 0 #f1f1ef!important}
+.aura-app .aura-nav button.active svg{color:inherit!important}
+.aura-app .aura-topbar{backdrop-filter:blur(18px)!important}
+.aura-app .aura-session-chip{background:#f5f5f3!important;border-color:#e7e7e5!important;color:#55575a!important;box-shadow:none!important}
+.aura-app .aura-session-dot{background:#77797d!important;box-shadow:none!important}
+.aura-app .aura-theme-control{background:#f4f4f2!important;border-color:#e5e5e2!important;color:#36383a!important}
+.aura-app.dark .aura-session-chip,.aura-app.dark .aura-theme-control{background:#292b2d!important;border-color:#414345!important;color:#e6e6e4!important}
+.aura-app .aura-live i{background:#77797d!important;box-shadow:none!important}
+.aura-app .aura-hero{
+  background:#e9e9e7!important;color:#202124!important;box-shadow:none!important;
+  border:1px solid #e1e1de!important;border-radius:22px!important;
+}
+.aura-app.dark .aura-hero{background:#292b2d!important;color:#f2f2f0!important;border-color:#3a3c3e!important}
+.aura-app .aura-hero:after{display:none!important}
+.aura-app .aura-hero-copy h2,.aura-app .aura-hero-copy p,.aura-app .aura-hero-kicker,
+.aura-app.dark .aura-hero-copy h2,.aura-app.dark .aura-hero-copy p,.aura-app.dark .aura-hero-kicker{color:inherit!important}
+.aura-app .aura-hero-copy h2 em,.aura-app .aura-page-heading h1 em,
+.aura-app .aura-detail-heading h1 em,.aura-app h1 em,.aura-app h2 em{
+  background:none!important;background-image:none!important;background-clip:border-box!important;
+  -webkit-background-clip:border-box!important;-webkit-text-fill-color:currentColor!important;
+  color:inherit!important;font-style:normal!important;
+}
+.aura-app .aura-hero-art{filter:grayscale(1)!important}
+.aura-app .aura-hero-orb{background:#a9aaab!important;opacity:.2!important;filter:grayscale(1)!important}
+.aura-app .aura-ring{border-color:#858789!important;opacity:.55}
+.aura-app .aura-art-core{background:#343638!important;color:#fff!important;box-shadow:0 0 0 13px #34363818!important}
+.aura-app .aura-wave i{background:#56585a!important}
+.aura-app .aura-art-label{color:#56585a!important}
+.aura-app .aura-surface,.aura-app .aura-metrics article{
+  background:#fff!important;border:1px solid #e8e8e5!important;
+  border-radius:18px!important;box-shadow:0 6px 22px #17181908!important;
+}
+.aura-app.dark .aura-surface,.aura-app.dark .aura-metrics article{
+  background:#222426!important;border-color:#36383a!important;box-shadow:0 6px 22px #0002!important;
+}
+.aura-app .metric-icon,.aura-app .metric-icon.purple,.aura-app .metric-icon.blue,
+.aura-app .metric-icon.orange,.aura-app .metric-icon.green{
+  background:#eeeeec!important;color:#4b4d4f!important;
+}
+.aura-app.dark .metric-icon,.aura-app.dark .metric-icon.purple,.aura-app.dark .metric-icon.blue,
+.aura-app.dark .metric-icon.orange,.aura-app.dark .metric-icon.green{background:#343638!important;color:#e5e5e3!important}
+.aura-app .aura-content-eyebrow,.aura-app .aura-eyebrow,.aura-app .aura-section-heading>div>span,
+.aura-app .aura-formatted-section h3{color:#66686b!important}
+.aura-app .aura-detail-tabs{border-color:#e5e5e2!important}
+.aura-app .aura-detail-tabs button.active{background:#eeeeec!important;color:#202124!important;border-bottom:2px solid #303236!important}
+.aura-app.dark .aura-detail-tabs button.active{background:#343638!important;color:#fff!important;border-color:#f0f0ee!important}
+.aura-app .aura-formatted-section,.aura-app .aura-formatted-bullet,
+.aura-app .aura-transcript-formatted{background:#f7f7f5!important;border-color:#e8e8e5!important}
+.aura-app.dark .aura-formatted-section,.aura-app.dark .aura-formatted-bullet,
+.aura-app.dark .aura-transcript-formatted{background:#292b2d!important;border-color:#3a3c3e!important}
+.aura-app .aura-formatted-bullet>span{background:#77797d!important}
+.aura-app .aura-list-icon,.aura-app .aura-insight-grid article>span{
+  background:#eeeeec!important;color:#55575a!important;
+}
+.aura-app .aura-toast{background:#292b2d!important;color:#fff!important;border:1px solid #444648!important}
+.aura-app .aura-modal{border:1px solid #e6e6e3!important;box-shadow:0 30px 90px #17181926!important}
+.aura-app.dark .aura-modal{background:#222426!important;border-color:#3b3d3f!important}
+.aura-app input,.aura-app textarea,.aura-app select{
+  border-color:#e3e3e0!important;box-shadow:none!important;
+}
+.aura-app.dark input,.aura-app.dark textarea,.aura-app.dark select{background:#292b2d!important;border-color:#414345!important;color:#f2f2f0!important}
+.aura-app button{transition:background-color .2s,border-color .2s,color .2s,transform .2s,box-shadow .2s}
+.aura-app button:focus-visible,.public-site button:focus-visible,.public-site a:focus-visible{
+  outline:2px solid #77797d!important;outline-offset:3px!important;
+}
+
+/* Homepage: editorial, calm, monochrome. Preserve its layout and motion-led hero. */
+.public-site{background:#fafaf9!important;color:#202124!important}
+.public-nav{background:#fafaf9ed!important;border-bottom:1px solid #eeeeec!important}
+.public-brand{color:#202124!important}
+.public-brand>span:first-child{background:#292b2d!important;color:#fff!important;box-shadow:none!important}
+.public-brand .brand-dot{color:#77797d!important}
+.public-nav nav a{color:#77797d!important}
+.public-nav nav a:hover{color:#202124!important}
+.public-nav-cta{background:#292b2d!important;color:#fff!important;border:1px solid #292b2d!important;box-shadow:none!important}
+.public-nav-cta:hover{background:#444648!important}
+.public-hero{
+  background:#f3f3f1!important;min-height:660px!important;
+  border-bottom:1px solid #e8e8e5!important;
+}
+.public-grid-glow{
+  opacity:.22!important;
+  background-image:linear-gradient(#8b8c8d18 1px,transparent 1px),linear-gradient(90deg,#8b8c8d18 1px,transparent 1px)!important;
+}
+.public-orbit{border-color:#a4a5a555!important}
+.public-orbit.orbit-two{border-color:#a4a5a544!important}
+.public-orbit.orbit-three{box-shadow:0 0 0 25px #77797d08,0 0 0 60px #77797d05!important}
+.public-kicker{background:#fff!important;border-color:#e5e5e2!important;color:#55575a!important;box-shadow:none!important}
+.public-copy h1{color:#202124!important}
+.public-copy h1 em{
+  background:none!important;background-image:none!important;background-clip:border-box!important;
+  -webkit-background-clip:border-box!important;-webkit-text-fill-color:#77797d!important;color:#77797d!important;
+}
+.public-copy>p{color:#6f7174!important}
+.public-actions button{background:#292b2d!important;color:#fff!important;box-shadow:none!important}
+.public-actions button:hover{background:#444648!important;transform:translateY(-2px)}
+.public-actions a{color:#55575a!important}
+.public-proof span{color:#77797d!important}
+.public-proof svg{color:#66686b!important}
+.public-preview{
+  background:#fff!important;border:1px solid #e5e5e2!important;
+  box-shadow:0 28px 70px #17181912!important;backdrop-filter:blur(18px)!important;
+}
+.preview-top small,.preview-signal-head,.preview-signal-head b{color:#77797d!important}
+.preview-dot{background:#b6b7b8!important}
+.preview-wave{background:#292b2d!important;box-shadow:none!important}
+.preview-wave>svg{color:#fff!important}
+.preview-wave>div i{background:#d6d6d3!important}
+.preview-insight,.preview-task{background:#fafaf9!important;border-color:#e9e9e6!important;box-shadow:none!important}
+.preview-insight>span,.preview-float span{background:#eeeeec!important;color:#55575a!important}
+.preview-insight b,.preview-task b,.preview-float b{color:#292b2d!important}
+.preview-insight small,.preview-task small,.preview-float small{color:#77797d!important}
+.preview-insight strong{color:#55575a!important}
+.preview-check{background:#eeeeec!important;color:#444648!important}
+.preview-float{background:#fff!important;border-color:#e5e5e2!important;box-shadow:0 12px 28px #17181912!important}
+.public-scroll-cue{color:#85878a!important}
+.public-scroll-cue span{background:#85878a!important}
+.public-features{background:#fff!important}
+.public-features>div:first-child small,.public-how>div:first-child small{color:#77797d!important}
+.public-features h2,.public-how h2{color:#202124!important}
+.public-features h2 em,.public-how h2 em{background:none!important;-webkit-text-fill-color:#77797d!important;color:#77797d!important}
+.feature-grid article{background:#fafaf9!important;border:1px solid #e8e8e5!important;border-radius:18px!important;box-shadow:none!important}
+.feature-grid article>span{background:#eeeeec!important;color:#55575a!important;border-radius:10px!important}
+.feature-grid article h3{color:#292b2d!important}
+.feature-grid article p{color:#77797d!important}
+.public-how{
+  background:#292b2d!important;position:relative;overflow:hidden;
+}
+.public-how:after{border-color:#ffffff18!important;box-shadow:0 0 0 45px #ffffff08,0 0 0 100px #ffffff05!important}
+.public-how>div:first-child small{color:#c2c3c3!important}
+.public-how h2,.public-how h2 em{color:#fff!important;-webkit-text-fill-color:#fff!important}
+.how-steps p{background:#343638!important;border:1px solid #484a4c!important;border-radius:17px!important;color:#fff!important}
+.how-steps p>b{background:#f0f0ee!important;color:#292b2d!important;border-radius:10px!important}
+.how-steps p strong{color:#fff!important}
+.how-steps p span{color:#c2c3c3!important}
+.public-footer{background:#fafaf9!important;border-top:1px solid #e8e8e5!important;color:#77797d!important}
+.public-footer .public-brand{color:#202124!important}
+
+/* Authentication stays in its modal; match the same restrained system. */
+.auth-overlay{background:#17181988!important;backdrop-filter:blur(10px)!important}
+.auth-dialog{background:#fff!important;border:1px solid #e5e5e2!important;box-shadow:0 35px 100px #0003!important;border-radius:22px!important}
+.auth-close{background:#f4f4f2!important;border-color:#e5e5e2!important;color:#55575a!important}
+.auth-close:hover{background:#e9e9e7!important;color:#202124!important}
+.auth-card-mark{background:#292b2d!important;color:#fff!important}
+.auth-eyebrow{color:#77797d!important}
+.auth-submit{background:#292b2d!important;color:#fff!important;box-shadow:none!important}
+.auth-submit:hover{background:#444648!important}
+.auth-switch button,.forgot-link{color:#444648!important}
+.auth-error{border-color:#d6d6d3!important;background:#f4f4f2!important;color:#45474a!important}
+.auth-notice{border-color:#d6d6d3!important;background:#f4f4f2!important;color:#45474a!important}
+@media(prefers-reduced-motion:reduce){
+ .aura-app *, .public-site *, .public-site *:before,.public-site *:after{animation:none!important;transition:none!important}
+}
