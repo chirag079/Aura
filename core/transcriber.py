@@ -118,7 +118,7 @@ def transcribe_all(chunks: list[str], language: str = "english") -> str:
             first_chunk = Path(chunks[0])
             marker = "_chunk_"
             if marker in first_chunk.name:
-                wav_path = first_chunk.with_name(first_chunk.name.split(marker, 1)[0])
+                wav_path = first_chunk.with_name(first_chunk.name.split(marker, 1)[0] + ".wav")
 
         for chunk in chunks:
             try:
