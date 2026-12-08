@@ -87,7 +87,7 @@ def _run_analysis(job_id: str):
         # the ML stack and model weights are loaded.
         from pipeline import run_pipeline
 
-        result = run_pipeline(job["source_path"], job["language"])
+        result = run_pipeline(job["source_path"], job["language"], analysis_id=job_id)
         rag_chain = result.pop("rag_chain", None)
         with _lock:
             if rag_chain is not None:
