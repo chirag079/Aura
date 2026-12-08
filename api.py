@@ -190,7 +190,7 @@ def _create_job_with_id(job_id: str, language: str, source_type: str, source_pat
             "id": job_id, "status": "queued", "progress": 0,
             "stage": "Queued for analysis", "language": language,
             "source_type": source_type, "created_at": now,
-            "updated_at": now, "source_path": source_path,
+            "updated_at": now, "source_path": source_path, "user_id": user_id,
         }
 
 
