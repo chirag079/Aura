@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
 export type AnalysisResult = {
@@ -21,7 +23,10 @@ export type AnalysisJob = {
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const { data } = await supabase?.auth.getSession() ?? { data: { session: null } };
+  const headers = new Headers(init?.headers);
+  if (data.session?.access_token) headers.set('Authorization', `Bearer ${data.session.access_token}`);
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
     try {
