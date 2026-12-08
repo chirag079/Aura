@@ -41,3 +41,7 @@ htmlcov/
 
 # Node.js (if React is in the same repository)
 node_modules/
+
+# Downloaded audio files
+downloads/
+*.wav
