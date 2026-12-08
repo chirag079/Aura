@@ -1,76 +1,113 @@
+import glob
+import os
+import subprocess
+from pathlib import Path
+
 import yt_dlp
-from pydub import AudioSegment
-import os 
 
-# yt_dlp is an external library to be used to process youtube audio
+# Keep downloaded and converted media in the configured data directory.
+DOWNLOAD_DIR = os.getenv(
+    "DOWNLOAD_DIR",
+    os.path.join(os.getenv("AURA_DATA_DIR", "."), "downloads"),
+)
+os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
-# asudio segment to be used for chunking the audio later on
 
-DOWNLOAD_DIR=os.getenv('DOWNLOAD_DIR', os.path.join(os.getenv('AURA_DATA_DIR', '.'), 'downloads'))
-os.makedirs(DOWNLOAD_DIR,exist_ok=1)
-
-def download_youtube_audio(url:str)->str:
-    output_path=os.path.join(DOWNLOAD_DIR,'%(title)s.%(ext)s')
-
-    # defining configuration for the youtube audio on the basis of which we want it to be downloaded
-
-    ydl_opts={
-        'format':'bestaudio/best',
-        'outtmpl':output_path,
-        'postprocessors':[
+def download_youtube_audio(url: str) -> str:
+    output_path = os.path.join(DOWNLOAD_DIR, "%(title)s.%(ext)s")
+    ydl_opts = {
+        "format": "bestaudio/best",
+        "outtmpl": output_path,
+        "postprocessors": [
             {
-                'key':'FFmpegExtractAudio',
-                'preferredcodec':'wav',
-                'preferredquality':'192'
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": "wav",
+                "preferredquality": "192",
             }
         ],
-        'quiet':1
+        "quiet": True,
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info=ydl.extract_info(url,download=1)
-        filename=ydl.prepare_filename(info).replace('.webm','.wav').replace('.m4a','.wav')
+        info = ydl.extract_info(url, download=True)
+        filename = ydl.prepare_filename(info)
+        filename = os.path.splitext(filename)[0] + ".wav"
+
     return filename
 
-# sometimes the downloaded wav format has some issues like duo sound and sometimes not the quality that (wishper ai )can work with
 
-def convert_to_wav(input_path:str)->str:
-    '''convert any audio to WAV format using pydub'''
-    output_path=os.path.splitext(input_path)[0]+'_converted.wav'
-    audio=AudioSegment.from_file(input_path)
-    audio=audio.set_channels(1).set_frame_rate(16000)
-    audio.export(output_path,format='wav')
+def convert_to_wav(input_path: str) -> str:
+    """Convert media to mono 16 kHz WAV using FFmpeg without loading it into RAM."""
+    output_path = os.path.splitext(input_path)[0] + "_converted.wav"
+
+    command = [
+        "ffmpeg",
+        "-y",
+        "-i", input_path,
+        "-vn",
+        "-ac", "1",
+        "-ar", "16000",
+        "-c:a", "pcm_s16le",
+        output_path,
+    ]
+    try:
+        subprocess.run(
+            command,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        details = (exc.stderr or "Unknown FFmpeg error")[-2000:]
+        raise RuntimeError(f"Could not convert the uploaded media: {details}") from exc
+
     return output_path
 
 
-def chunk_audio(wav_path:str, chunk_mins:int=10)->list:
-    audio=AudioSegment.from_wav(wav_path)
-    chunk_ms=chunk_mins*60*1000
+def chunk_audio(wav_path: str, chunk_mins: int = 10) -> list[str]:
+    """Split WAV into fixed-duration chunks using FFmpeg's streaming segmenter."""
+    chunk_pattern = os.path.splitext(wav_path)[0] + "_chunk_%03d.wav"
+    command = [
+        "ffmpeg",
+        "-y",
+        "-i", wav_path,
+        "-f", "segment",
+        "-segment_time", str(chunk_mins * 60),
+        "-reset_timestamps", "1",
+        "-ac", "1",
+        "-ar", "16000",
+        "-c:a", "pcm_s16le",
+        chunk_pattern,
+    ]
+    try:
+        subprocess.run(
+            command,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        details = (exc.stderr or "Unknown FFmpeg error")[-2000:]
+        raise RuntimeError(f"Could not split the audio into chunks: {details}") from exc
 
-    chunks=[]
-
-    for i, start in enumerate(range(0,len(audio),chunk_ms)):
-        chunk=audio[start:start+chunk_ms]
-        chunk_path=f'{wav_path}_chunk_{i}.wav'
-        chunk.export(chunk_path, format='wav')
-
-        chunks.append(chunk_path)
+    chunks = sorted(glob.glob(os.path.splitext(wav_path)[0] + "_chunk_*.wav"))
+    if not chunks:
+        raise RuntimeError("FFmpeg did not produce any audio chunks.")
 
     return chunks
 
 
-# a function to run entire processing pipeline and get the final result we need 
-
-def process_input(source:str)->list:
-    if source.startswith('http://') or source.startswith('https://'):
-        print('detected youtube url, downloading audio ...')
-        wav_path=download_youtube_audio(source)
+def process_input(source: str) -> list[str]:
+    if source.startswith(("http://", "https://")):
+        print("Detected YouTube URL, downloading audio ...")
+        wav_path = download_youtube_audio(source)
     else:
-        print('detected local file. coverting to wav ...')
-        wav_path=convert_to_wav(source)
+        print("Detected local file. Converting to WAV with FFmpeg ...")
+        wav_path = convert_to_wav(source)
 
-    print('Chunking audio ...')
-
-    chunks=chunk_audio(wav_path)
-    print(f'Audio Ready - {len(chunks)} chunk(s) created.')
+    print("Chunking audio with FFmpeg ...")
+    chunks = chunk_audio(wav_path)
+    print(f"Audio ready - {len(chunks)} chunk(s) created.")
     return chunks
