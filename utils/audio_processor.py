@@ -65,7 +65,7 @@ def convert_to_wav(input_path: str) -> str:
     return output_path
 
 
-def chunk_audio(wav_path: str, chunk_mins: int = 10) -> list[str]:
+def chunk_audio(wav_path: str, chunk_mins: int = int(os.getenv("AUDIO_CHUNK_MINUTES", "8"))) -> list[str]:
     """Split WAV into fixed-duration chunks using FFmpeg's streaming segmenter."""
     chunk_pattern = os.path.splitext(wav_path)[0] + "_chunk_%03d.wav"
     command = [
