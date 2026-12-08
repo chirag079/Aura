@@ -20,6 +20,10 @@ export type AnalysisJob = {
   stage: string;
   error?: string | null;
   result?: AnalysisResult;
+  created_at?: string;
+  updated_at?: string;
+  source_type?: "youtube" | "upload";
+  language?: string;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -51,6 +55,10 @@ export async function createFileAnalysis(file: File, language: string) {
   form.append("file", file);
   form.append("language", language.toLowerCase());
   return request<{id: string; status: string}>("/api/analysis/upload", {method: "POST", body: form});
+}
+
+export function listAnalyses() {
+  return request<{items: AnalysisJob[]}>("/api/analysis");
 }
 
 export function getAnalysis(id: string) {
