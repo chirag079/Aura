@@ -45,3 +45,7 @@ node_modules/
 # Downloaded audio files
 downloads/
 *.wav
+
+# Runtime data and vector database (never commit user recordings)
+data/
+vector_db/
