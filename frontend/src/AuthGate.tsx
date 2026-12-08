@@ -57,7 +57,7 @@ export default function AuthGate() {
         <div className="public-kicker"><Sparkles size={14}/> THE CONVERSATION INTELLIGENCE STUDIO</div>
         <h1>Turn the noise<br/>into <em>momentum.</em></h1>
         <p>Meetings are full of decisions, ideas and promises. Aura catches the signal, structures the details and gives every conversation a next step.</p>
-        <div className="public-actions"><button onClick={() => { setMode('signup'); document.getElementById('auth-card')?.scrollIntoView({ behavior: 'smooth' }); }}>Enter your workspace <ArrowRight size={16}/></button><a href="#how">Explore the workflow <ArrowRight size={14}/></a></div>
+        <div className="public-actions"><button onClick={() => { setMode('signup'); setAuthOpen(true); }}>Enter your workspace <ArrowRight size={16}/></button><a href="#how">Explore the workflow <ArrowRight size={14}/></a></div>
         <div className="public-proof"><span><Check/> Structured meeting briefs</span><span><Check/> English + Hinglish</span><span><Check/> Ask across your recording</span></div>
       </div>
       <div className="public-preview">
