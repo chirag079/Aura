@@ -43,6 +43,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [language, setLanguage] = useState('english');
   const [submitting, setSubmitting] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -104,7 +105,7 @@ export default function App() {
     setSubmitting(true);
     try {
       const job = await createFileAnalysis(file, language);
-      setModal(false); setFile(null); setPage('recordings');
+      setModal(false); setFile(null); setDragActive(false); setPage('recordings');
       await refresh(true);
       setSelectedId(job.id);
       notify('Your recording is in the processing queue.');
@@ -207,8 +208,21 @@ export default function App() {
       </div>
     </main>
 
-    <AnimatePresence>{modal && <motion.div className="aura-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false);}}><motion.div className="aura-modal" initial={{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:12}}><div className="aura-modal-head"><div><div className="aura-eyebrow"><span/> NEW ANALYSIS</div><h2>Bring a conversation in.</h2><p>Upload an audio or video recording from your device.</p></div><button className="aura-icon-button" onClick={()=>setModal(false)}><X/></button></div><div className="aura-upload-zone" onClick={()=>fileRef.current?.click()}><input ref={fileRef} type="file" hidden accept=".mp3,.mp4,.wav,.m4a,.mov,.mkv,.webm" onChange={e=>setFile(e.target.files?.[0] || null)}/><Upload/><b>{file ? file.name : 'Choose an audio or video file'}</b><span>{file ? (file.size/1048576).toFixed(1)+' MB · Ready to analyze' : 'MP3, MP4, WAV, M4A, MOV, MKV or WEBM'}</span></div>
-      <label className="aura-field">TRANSCRIPTION LANGUAGE<select value={language} onChange={e=>setLanguage(e.target.value)}><option value="english">English</option><option value="hinglish">Hinglish</option></select></label>
+    <AnimatePresence>{modal && <motion.div className="aura-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false);}}><motion.div className="aura-modal" initial={{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:12}}><div className="aura-modal-head"><div><div className="aura-eyebrow"><span/> NEW ANALYSIS · STEP 1 OF 2</div><h2>Start with a recording.</h2><p>Upload a conversation and Aura will turn it into clear, searchable insights.</p></div><button className="aura-icon-button" onClick={()=>setModal(false)}><X/></button></div><div className={'aura-upload-zone ' + (dragActive ? 'drag-active' : '') + (file ? ' has-file' : '')}
+        role="button" tabIndex={0}
+        onClick={()=>fileRef.current?.click()}
+        onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fileRef.current?.click();}}}
+        onDragOver={e=>{e.preventDefault();setDragActive(true);}}
+        onDragLeave={e=>{e.preventDefault();setDragActive(false);}}
+        onDrop={e=>{e.preventDefault();setDragActive(false);const dropped=e.dataTransfer.files?.[0];if(dropped)setFile(dropped);}}>
+        <input ref={fileRef} type="file" hidden accept=".mp3,.mp4,.wav,.m4a,.mov,.mkv,.webm" onChange={e=>setFile(e.target.files?.[0] || null)}/>
+        <span className="aura-upload-icon">{file ? <CheckCircle2/> : <Upload/>}</span>
+        <b>{file ? file.name : dragActive ? 'Drop your recording here' : 'Drop your recording here'}</b>
+        <span>{file ? (file.size/1048576).toFixed(1)+' MB · Ready to analyze' : 'or click to browse your device'}</span>
+        {!file && <small>MP3 · MP4 · WAV · M4A · MOV · MKV · WEBM</small>}
+        {file && <button type="button" className="aura-file-change" onClick={e=>{e.stopPropagation();setFile(null);if(fileRef.current)fileRef.current.value='';}}>Choose a different file</button>}
+      </div>
+      <div className="aura-upload-step-note"><span>01</span><div><b>Choose your source</b><small>Your original file stays on the analysis server only while it is being processed.</small></div></div><label className="aura-field">TRANSCRIPTION LANGUAGE<select value={language} onChange={e=>setLanguage(e.target.value)}><option value="english">English</option><option value="hinglish">Hinglish</option></select></label>
       <div className="aura-modal-footer"><span><Clock3/> Analysis runs on your Aura API</span><button className="aura-primary" disabled={submitting} onClick={()=>void analyze()}>{submitting ? <LoaderCircle className="aura-spin"/> : <Sparkles/>} {submitting ? 'Starting…' : 'Start analysis'} <ArrowRight/></button></div></motion.div></motion.div>}</AnimatePresence>
     <AnimatePresence>{toast && <motion.div className="aura-toast" initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={{opacity:0}}><CheckCircle2/>{toast}</motion.div>}</AnimatePresence>
   </div>;
