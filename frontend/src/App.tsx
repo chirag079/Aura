@@ -150,7 +150,7 @@ export default function App({ userEmail = '' }: { userEmail?: string }) {
     <main className="aura-main">
       <header className="aura-topbar">
         <div className="aura-breadcrumb"><button className="aura-mobile-menu" onClick={() => setMobileNav(true)}><Menu/></button><span>Workspace</span><i>/</i><b>{navItems.find(n => n.id === page)?.label || 'Recording'}</b></div>
-        <div className="aura-top-actions"><span className="aura-live"><i/> Live workspace</span><span className="aura-account-email" title={userEmail}>{userEmail || "Your workspace"}</span><button className="aura-icon-button" onClick={() => setDark(v => !v)} aria-label="Toggle theme">{dark ? <Sun/> : <Moon/>}</button><button className="aura-user-pill" onClick={() => navigate('settings')}>Account <span>A</span></button></div>
+        <div className="aura-top-actions"><span className="aura-live"><i/> Workspace</span><div className="aura-session-chip" title={userEmail}><span className="aura-session-dot"/> <span>{userEmail || "Your workspace"}</span></div><button className="aura-theme-control" onClick={() => setDark(v => !v)} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title={dark ? "Switch to light theme" : "Switch to dark theme"}>{dark ? <Sun/> : <Moon/>}<span>{dark ? "Light" : "Dark"}</span></button><button className="aura-user-pill" onClick={() => navigate('settings')}>Account <span>A</span></button></div>
       </header>
       <div className="aura-content">
         <AnimatePresence mode="wait">
