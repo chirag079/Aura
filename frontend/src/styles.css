@@ -407,3 +407,89 @@
 @media(max-width:1000px){.public-hero{grid-template-columns:1fr;gap:55px;padding-top:75px}.public-copy{max-width:750px}.public-preview{max-width:540px}.public-scroll-cue{display:none}}
 @media(max-width:760px){.aura-session-chip{max-width:145px}.aura-live{display:none}.aura-theme-control{width:39px;padding:0}.aura-theme-control span{display:none}.aura-user-pill{display:none}.public-nav{gap:10px}.public-nav nav{gap:13px}.public-nav nav a{font-size:10px}.public-nav-cta{padding:9px 12px}.public-hero{min-height:auto;padding:65px 22px 85px}.public-copy h1{font-size:clamp(48px,12vw,68px);letter-spacing:-3px}.public-copy>p{font-size:13px}.public-actions{align-items:flex-start;flex-direction:column;gap:18px}.public-preview{padding:15px}.preview-float-a{right:-7px}.preview-float-b{left:-7px}.public-features,.public-how{padding:75px 22px}.auth-card{padding:28px 22px}.public-footer{flex-wrap:wrap}.aura-detail-heading{gap:14px;align-items:flex-start;flex-direction:column}.aura-pdf-button{width:100%;justify-content:center}}
 @media(prefers-reduced-motion:reduce){.aura-app *, .public-site *, .public-site *:before, .public-site *:after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
+
+
+/* AURA / SUNNY STUDIO — warm, component-led product palette */
+.aura-app{
+  --bg:#fbfaf6;--surface:#ffffff;--surface2:#f6f5ef;--text:#282b3a;--muted:#777d8d;
+  --line:#ecebe4;--accent:#ef8068;--accent2:#fff0e9;--shadow:0 12px 34px rgba(50,58,68,.055);
+  background:#fbfaf6!important;color:#282b3a!important;
+}
+.aura-app.dark{--bg:#171b24;--surface:#222936;--surface2:#293241;--text:#f4f2ec;--muted:#a7afbc;--line:#384252;--accent:#ff9a7e;--accent2:#49332f;background:#171b24!important;color:#f4f2ec!important}
+.aura-app .aura-sidebar{background:#fffefa;border-color:#eeece4}
+.aura-app.dark .aura-sidebar{background:#202734;border-color:#384252}
+.aura-app .aura-brand>span:first-child{background:#7c9bdb;box-shadow:0 8px 20px #7c9bdb35;animation:none}
+.aura-app .aura-create,.aura-app .aura-primary{background:#ef8068;box-shadow:0 8px 18px #ef80682b}
+.aura-app .aura-create:hover,.aura-app .aura-primary:hover{background:#e8755e;box-shadow:0 12px 24px #ef80683c}
+.aura-app .aura-nav button.active{background:#fff0e9;color:#d96d56}
+.aura-app.dark .aura-nav button.active{background:#49332f;color:#ffab92}
+.aura-app .aura-nav button:nth-child(1) svg{color:#7c9bdb}
+.aura-app .aura-nav button:nth-child(2) svg{color:#e9a64f}
+.aura-app .aura-nav button:nth-child(3) svg{color:#66b89c}
+.aura-app .aura-nav button:nth-child(4) svg{color:#9b83d5}
+.aura-app .aura-nav button:nth-child(5) svg{color:#e58a78}
+.aura-app .aura-topbar{background:#fffefa;border-color:#eeece4}
+.aura-app.dark .aura-topbar{background:#202734;border-color:#384252}
+.aura-app .aura-session-chip{background:#f4f7fd;border-color:#e4eaf5;color:#59677d}
+.aura-app .aura-theme-control{background:#fff8e8;border-color:#f4e5bd;color:#98712f}
+.aura-app.dark .aura-session-chip,.aura-app.dark .aura-theme-control{background:#293241;border-color:#465264;color:#f3d39a}
+.aura-app .aura-hero{background:linear-gradient(120deg,#e8f0fb 0%,#f6e9dc 54%,#e4f3ed 100%);color:#293448;box-shadow:0 20px 48px #7286a31a}
+.aura-app .aura-hero-copy h2,.aura-app .aura-hero-copy p,.aura-app .aura-hero-kicker{color:#293448}
+.aura-app .aura-hero-copy h2 em{background:none!important;-webkit-text-fill-color:#df785f!important;color:#df785f!important}
+.aura-app .aura-hero-copy button{background:#ef8068;color:white;border-radius:12px}
+.aura-app .aura-hero-orb{opacity:.35}
+.aura-app .aura-art-core{background:#7c9bdb;box-shadow:0 0 0 14px #7c9bdb20}
+.aura-app .aura-ring{border-color:#829ecb80}
+.aura-app .aura-wave i{background:#e58a78}
+.aura-app .aura-surface,.aura-app .aura-metrics article{background:#fffefa;border-color:#eeece4;box-shadow:0 10px 28px #3d46530a}
+.aura-app.dark .aura-surface,.aura-app.dark .aura-metrics article{background:#222936;border-color:#384252}
+.aura-app .aura-metrics article:nth-child(1) .metric-icon{background:#eaf0fc;color:#6686c5}
+.aura-app .aura-metrics article:nth-child(2) .metric-icon{background:#e8f5ed;color:#55a47c}
+.aura-app .aura-metrics article:nth-child(3) .metric-icon{background:#fff1dc;color:#d99a3e}
+.aura-app .aura-metrics article:nth-child(4) .metric-icon{background:#f8eaf1;color:#c8789a}
+.aura-app .aura-content-eyebrow,.aura-app .aura-formatted-section h3{color:#6686c5}
+.aura-app .aura-formatted-section{background:#f2f6fc;border-color:#e3eaf6}
+.aura-app.dark .aura-formatted-section{background:#293241;border-color:#465264}
+.aura-app .aura-formatted-bullet{background:#f8f6ef;border-color:#eeece4}
+.aura-app.dark .aura-formatted-bullet{background:#293241;border-color:#465264}
+.aura-app .aura-formatted-bullet>span{background:#66b89c}
+.aura-app .aura-list-icon{background:#e8f5ed;color:#55a47c}
+.aura-app .aura-list-index{color:#d98a68}
+.aura-app .aura-detail-tabs button.active{background:#fff0e9;color:#d96d56}
+.aura-app.dark .aura-detail-tabs button.active{background:#49332f;color:#ffab92}
+.aura-app .aura-pdf-button{background:#6686c5;color:white}
+.aura-app .aura-insight-grid article:nth-child(1)>span{background:#eaf0fc;color:#6686c5}
+.aura-app .aura-insight-grid article:nth-child(2)>span{background:#e8f5ed;color:#55a47c}
+.aura-app .aura-insight-grid article:nth-child(3)>span{background:#fff1dc;color:#d99a3e}
+.aura-app .aura-page-heading h1 em,.aura-app .aura-detail-heading h1 em,.aura-app h1 em,.aura-app h2 em{
+  background:none!important;background-image:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;
+  -webkit-text-fill-color:#e17d65!important;color:#e17d65!important;font-style:normal;
+}
+.aura-app.dark .aura-page-heading h1 em,.aura-app.dark .aura-detail-heading h1 em,.aura-app.dark h1 em,.aura-app.dark h2 em{-webkit-text-fill-color:#ffab92!important;color:#ffab92!important}
+.aura-app .aura-toast{background:#e8f5ed;color:#326e54;border:1px solid #cfe8d9}
+
+/* Keep the existing landing concept; make its hierarchy lighter and less crowded. */
+.public-hero{min-height:680px;padding-top:76px;padding-bottom:92px}
+.public-copy h1{font-size:clamp(52px,6.1vw,84px);letter-spacing:-4px}
+.public-copy>p{max-width:500px}
+.public-preview{max-width:485px}
+.public-orbit.orbit-one{width:650px;height:650px;right:-150px;top:10px}
+.public-orbit.orbit-two{width:500px;height:500px;right:-75px;top:85px}
+.public-scroll-cue{bottom:26px}
+.public-features{padding-top:86px;padding-bottom:90px}
+.public-how{padding-top:86px;padding-bottom:90px}
+.public-nav{background:#fbfaffed}
+.public-nav-cta{cursor:pointer}
+.public-actions button{background:#ef8068;box-shadow:0 12px 26px #ef80683b}
+.public-actions button:hover{background:#e8755e}
+.public-copy h1 em{background:linear-gradient(100deg,#e98268 0%,#d9a34d 55%,#65ad91 100%);background-clip:text;-webkit-background-clip:text;color:transparent}
+.auth-overlay{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:22px;background:#24213b66;backdrop-filter:blur(12px);animation:authFade .2s ease both}
+.auth-dialog{position:relative;width:min(100%,470px);max-height:min(90vh,800px);overflow:auto;margin:0;box-shadow:0 35px 100px #201b3c45;animation:authPop .28s cubic-bezier(.2,.8,.2,1) both}
+.auth-close{position:absolute;right:17px;top:14px;width:34px;height:34px;border:1px solid #e9e5f2;border-radius:50%;background:#fff;color:#77738e;font-size:22px;line-height:1}
+.auth-close:hover{background:#fff0e9;color:#d96d56}
+.auth-dialog .auth-card-mark{margin-top:8px}
+.auth-dialog h2{padding-right:20px}
+@keyframes authFade{from{opacity:0}to{opacity:1}}
+@keyframes authPop{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:760px){.public-hero{min-height:auto;padding-top:58px;padding-bottom:78px}.public-copy h1{font-size:clamp(46px,11vw,66px);letter-spacing:-3px}.public-preview{max-width:100%}.auth-overlay{padding:14px}.auth-dialog{padding:32px 22px 25px}}
+@media(prefers-reduced-motion:reduce){.auth-dialog,.auth-overlay{animation:none!important}}
