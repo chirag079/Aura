@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -56,6 +56,8 @@ async def require_supabase_user(request, call_next):
             with urllib.request.urlopen(validation, timeout=8) as response:
                 if response.status != 200:
                     raise ValueError("Invalid session")
+                user_payload = json.loads(response.read().decode("utf-8"))
+                request.state.user_id = user_payload.get("id")
         except Exception:
             return Response(content=json.dumps({"detail": "Your session is invalid or expired. Please sign in again."}), status_code=401, media_type="application/json")
     return await call_next(request)
@@ -78,7 +80,7 @@ def _public_job(job: dict) -> dict:
     return {key: value for key, value in job.items() if key != "source_path"}
 
 
-def _create_job(language: str, source_type: str, source_path: str) -> str:
+def _create_job(language: str, source_type: str, source_path: str, user_id: str) -> str:
     job_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc).isoformat()
     with _lock:
@@ -86,7 +88,7 @@ def _create_job(language: str, source_type: str, source_path: str) -> str:
             "id": job_id, "status": "queued", "progress": 0,
             "stage": "Queued for analysis", "language": language,
             "source_type": source_type, "created_at": now,
-            "updated_at": now, "source_path": source_path,
+            "updated_at": now, "source_path": source_path, "user_id": user_id,
         }
     return job_id
 
@@ -138,13 +140,13 @@ def health():
 
 
 @app.post("/api/analysis", status_code=202)
-def create_youtube_analysis(payload: YouTubeAnalysis, background_tasks: BackgroundTasks):
+def create_youtube_analysis(payload: YouTubeAnalysis, background_tasks: BackgroundTasks, request: Request):
     parsed = urlparse(payload.url)
     host = (parsed.hostname or "").lower()
     allowed = host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com"}
     if parsed.scheme not in {"http", "https"} or not allowed:
         raise HTTPException(status_code=400, detail="Provide a valid YouTube URL.")
-    job_id = _create_job(payload.language, "youtube", payload.url)
+    job_id = _create_job(payload.language, "youtube", payload.url, request.state.user_id)
     background_tasks.add_task(_run_analysis, job_id)
     return {"id": job_id, "status": "queued"}
 
@@ -152,6 +154,7 @@ def create_youtube_analysis(payload: YouTubeAnalysis, background_tasks: Backgrou
 @app.post("/api/analysis/upload", status_code=202)
 async def create_upload_analysis(
     background_tasks: BackgroundTasks,
+    request: Request,
     file: UploadFile = File(...),
     language: str = Form("english"),
 ):
@@ -175,12 +178,12 @@ async def create_upload_analysis(
         raise
     finally:
         await file.close()
-    _create_job_with_id(job_id, language, "upload", str(destination))
+    _create_job_with_id(job_id, language, "upload", str(destination), request.state.user_id)
     background_tasks.add_task(_run_analysis, job_id)
     return {"id": job_id, "status": "queued"}
 
 
-def _create_job_with_id(job_id: str, language: str, source_type: str, source_path: str):
+def _create_job_with_id(job_id: str, language: str, source_type: str, source_path: str, user_id: str):
     now = datetime.now(timezone.utc).isoformat()
     with _lock:
         _jobs[job_id] = {
@@ -191,8 +194,26 @@ def _create_job_with_id(job_id: str, language: str, source_type: str, source_pat
         }
 
 
+@app.get("/api/analysis")
+def list_analyses(request: Request):
+    """List analyses owned by the authenticated user (newest first)."""
+    with _lock:
+        owned = [job for job in _jobs.values() if job.get("user_id") == request.state.user_id]
+    owned.sort(key=lambda job: job.get("created_at", ""), reverse=True)
+    return {"items": [_public_job(job) for job in owned]}
+
+
+def _require_owned_job(job_id: str, user_id: str):
+    with _lock:
+        job = _jobs.get(job_id)
+    if not job or job.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    return job
+
+
 @app.get("/api/analysis/{job_id}")
-def get_analysis(job_id: str):
+def get_analysis(job_id: str, request: Request):
+    _require_owned_job(job_id, request.state.user_id)
     with _lock:
         job = _jobs.get(job_id)
     if not job:
@@ -201,7 +222,8 @@ def get_analysis(job_id: str):
 
 
 @app.get("/api/analysis/{job_id}/results")
-def get_analysis_results(job_id: str):
+def get_analysis_results(job_id: str, request: Request):
+    _require_owned_job(job_id, request.state.user_id)
     with _lock:
         job = _jobs.get(job_id)
     if not job:
@@ -212,7 +234,8 @@ def get_analysis_results(job_id: str):
 
 
 @app.post("/api/analysis/{job_id}/chat")
-def chat_with_analysis(job_id: str, payload: ChatRequest):
+def chat_with_analysis(job_id: str, payload: ChatRequest, request: Request):
+    _require_owned_job(job_id, request.state.user_id)
     with _lock:
         job = _jobs.get(job_id)
         rag_chain = _rag_chains.get(job_id)
@@ -229,7 +252,8 @@ def chat_with_analysis(job_id: str, payload: ChatRequest):
 
 
 @app.get("/api/analysis/{job_id}/export")
-def export_transcript(job_id: str, format: str = "txt"):
+def export_transcript(job_id: str, request: Request, format: str = "txt"):
+    _require_owned_job(job_id, request.state.user_id)
     with _lock:
         job = _jobs.get(job_id)
     if not job:
