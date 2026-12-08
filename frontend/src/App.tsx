@@ -1,51 +1,246 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
-import {AnalysisResult,askAura,createFileAnalysis,createYouTubeAnalysis,getAnalysis} from './api';
-import {AnimatePresence,motion} from 'framer-motion';
-import {Activity,ArrowRight,ArrowUpRight,AudioLines,Check,CheckCircle2,ChevronDown,Clock3,Copy,Download,FileAudio,FileText,Film,FolderOpen,Globe2,Headphones,ListChecks,LoaderCircle,Menu,MessageCircle,Moon,MoreHorizontal,Plus,Search,Send,Settings2,Sparkles,Sun,Target,Upload,X,Zap} from 'lucide-react';
-type Task={id:number;title:string;owner:string;due:string;done:boolean};
-const transcript="Welcome everyone. Let's get started with the product launch review. We have three priorities for this sprint: improve onboarding activation, reduce the time to first value, and finalize the analytics dashboard.\n\nMaya: The onboarding experiment is showing a 12% improvement in activation for the guided flow. We should roll this out to 50% of new users next week, then review the results after seven days.\n\nArjun: I agree. I'll own the rollout and coordinate with engineering. We need the updated onboarding copy from design by Thursday.\n\nMaya: One concern is the event tracking. The dashboard currently misses the second onboarding step, so our funnel numbers are incomplete. Let's make fixing that a launch blocker.\n\nRiya: I'll update the event schema and validate the data with analytics. Target is Friday afternoon.\n\nDecision: proceed with a 50% rollout next week, provided the tracking fix is verified. We'll meet next Monday to review activation, completion rate, and support tickets.\n\nOne open question: do we have enough qualitative feedback from users who abandoned onboarding? We should schedule five short interviews before expanding to 100%.";
-const seed:Task[]=[{id:1,title:'Prepare updated onboarding copy',owner:'Design team',due:'Thursday',done:false},{id:2,title:'Fix missing onboarding step event tracking',owner:'Riya',due:'Friday',done:false},{id:3,title:'Coordinate 50% guided-flow rollout',owner:'Arjun',due:'Next week',done:true},{id:4,title:'Recruit five onboarding interview participants',owner:'Riya',due:'Before Monday',done:false}];
-const summary='The team reviewed the guided onboarding experiment, which improved activation by 12%. They agreed to proceed with a 50% rollout next week, conditional on fixing and verifying the missing onboarding event. The team will review activation, completion, and support signals the following Monday.';
-export default function App(){
- const [analysisId,setAnalysisId]=useState<string|null>(null),[liveResult,setLiveResult]=useState<AnalysisResult|null>(null);
- const [theme,setTheme]=useState('light'),[tab,setTab]=useState('overview'),[modal,setModal]=useState(false),[source,setSource]=useState('youtube'),[url,setUrl]=useState(''),[file,setFile]=useState<File|null>(null),[language,setLanguage]=useState('English'),[busy,setBusy]=useState(false),[tasks,setTasks]=useState(seed),[search,setSearch]=useState(''),[chatInput,setChatInput]=useState(''),[messages,setMessages]=useState([{role:'assistant',text:'I reviewed the launch discussion. The team aligned on a conditional 50% rollout next week, with event tracking as the launch blocker. Ask me about decisions, owners, risks, or anything mentioned in the recording.'}]),[transcriptSearch,setTranscriptSearch]=useState(''),[toast,setToast]=useState(''),[mobile,setMobile]=useState(false);
- useEffect(()=>{if(!analysisId)return;let cancelled=false;let timer:number|undefined;const poll=async()=>{try{const job=await getAnalysis(analysisId);if(cancelled)return;if(job.status==='completed'){setLiveResult(job.result||null);setBusy(false);notify('Your recording has been analyzed.');return;}if(job.status==='failed'){setBusy(false);notify(job.error||'Analysis failed');return;}timer=window.setTimeout(poll,2500);}catch(error){if(!cancelled){setBusy(false);notify(error instanceof Error?error.message:'Could not check analysis status');}}};poll();return()=>{cancelled=true;if(timer)window.clearTimeout(timer)};},[analysisId]);
- const fileRef=useRef<HTMLInputElement>(null),done=tasks.filter(t=>t.done).length;
- const notify=(s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),2600)};
- const filtered=tasks.filter(t=>(t.title+' '+t.owner).toLowerCase().includes(search.toLowerCase()));
- const activeTranscript=liveResult?.transcript||transcript;
- const marked=useMemo(()=>transcriptSearch?activeTranscript.replace(new RegExp('('+transcriptSearch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi'),'⟦$1⟧'):activeTranscript,[activeTranscript,transcriptSearch]);
- const analyze=async()=>{if(source==='youtube'&&!url.trim()){notify('Paste a YouTube URL to continue');return}if(source==='file'&&!file){fileRef.current?.click();return}setBusy(true);setLiveResult(null);setAnalysisId(null);setModal(false);try{const job=source==='youtube'?await createYouTubeAnalysis(url,language):await createFileAnalysis(file!,language);setAnalysisId(job.id);notify('Analysis queued. Aura is processing your recording.')}catch(error){setBusy(false);notify(error instanceof Error?error.message:'Could not start analysis')}};
- const ask=async(q=chatInput)=>{if(!q.trim())return;setMessages(m=>[...m,{role:'user',text:q}]);setChatInput('');if(analysisId&&liveResult){try{const response=await askAura(analysisId,q);setMessages(m=>[...m,{role:'assistant',text:response.answer}]);}catch(error){setMessages(m=>[...m,{role:'assistant',text:error instanceof Error?error.message:'Unable to answer right now.'}]);}return;}window.setTimeout(()=>setMessages(m=>[...m,{role:'assistant',text:'This is sample workspace content. Run a live analysis to ask questions about your own recording.'}]),400)};
- const download=(kind:string)=>{const body=kind==='report'?'# '+(liveResult?.title||'Product launch — weekly review')+'\n\n## Summary\n'+(liveResult?.summary||summary)+'\n\n## Action items\n'+(liveResult?.action_items||tasks.map(t=>'- '+t.title+' — '+t.owner+' ('+t.due+')').join('\n'))+'\n\n## Key decisions\n'+(liveResult?.key_decisions||'')+'\n\n## Open questions\n'+(liveResult?.open_questions||'')+'\n\n## Transcript\n'+activeTranscript:activeTranscript;const a=document.createElement('a'),blob=new Blob([body],{type:'text/markdown'});a.href=URL.createObjectURL(blob);a.download=kind==='report'?'aura-report.md':'aura-transcript.txt';a.click();URL.revokeObjectURL(a.href);notify('Download prepared')};
- return <div className={'app '+theme}>
- <aside className={'sidebar '+(mobile?'mobile':'')}><div className="brand"><span className="brand-icon"><AudioLines/></span>aura<span className="dot">.</span><button className="icon mobile-close" onClick={()=>setMobile(false)}><X/></button></div>
- <button className="workspace"><span className="workspace-avatar">C</span><span><b>Chirag's workspace</b><small>Personal workspace</small></span><ChevronDown size={15}/></button>
- <button className="new-btn" onClick={()=>setModal(true)}><Plus size={17}/> New analysis <kbd>⌘ K</kbd></button>
- <div className="nav-label">WORKSPACE</div><nav><button className="nav active"><Activity/> Overview</button><button className="nav" onClick={()=>notify('Your recordings library is coming soon')}><FolderOpen/> Recordings <span className="nav-count">8</span></button><button className="nav" onClick={()=>setTab('actions')}><ListChecks/> Action items</button><button className="nav" onClick={()=>notify('Search across recordings is coming soon')}><Search/> Search</button></nav>
- <div className="nav-label recent-label">RECENT</div><div className="recent"><button className="recent-item active"><span className="recent-icon"><AudioLines/></span><span><b>Product launch review</b><small>Today · 24 min</small></span><i/></button><button className="recent-item" onClick={()=>notify('Demo recording not loaded')}><span className="recent-icon blue"><Film/></span><span><b>Q4 planning sync</b><small>Yesterday · 48 min</small></span></button><button className="recent-item" onClick={()=>notify('Demo recording not loaded')}><span className="recent-icon amber"><Headphones/></span><span><b>Customer interviews</b><small>Dec 04 · 36 min</small></span></button></div>
- <div className="sidebar-bottom"><div className="usage"><div><span>Monthly minutes</span><b>124 / 500</b></div><i><span/></i><small>376 minutes remaining</small></div><button className="nav" onClick={()=>notify('Settings coming soon')}><Settings2/> Settings</button><div className="profile"><span>CA</span><div><b>Chirag Agrawal</b><small>Free plan</small></div><MoreHorizontal/></div></div></aside>
- {mobile&&<div className="scrim" onClick={()=>setMobile(false)}/>}
- <main className="main"><header className="topbar"><div className="crumb"><button className="icon menu-btn" onClick={()=>setMobile(true)}><Menu/></button><span>Workspace</span><i>/</i><b>Overview</b></div><div className="top-right"><span className="online"><i/> All systems operational</span><button className="icon" onClick={()=>setTheme(theme==='light'?'dark':'light')}>{theme==='light'?<Moon/>:<Sun/>}</button><button className="icon" onClick={()=>notify('Help centre coming soon')}>?</button><span className="user-avatar">CA</span></div></header>
- <div className="content"><motion.div className="welcome" initial={{opacity:0,y:12}} animate={{opacity:1,y:0}}><div><div className="eyebrow"> <span/> YOUR INTELLIGENCE WORKSPACE</div><h1>Good morning, Chirag <em>✳</em></h1><p>Turn the noise into next steps. Here's what's happening across your recordings.</p></div><button className="primary" onClick={()=>setModal(true)}><Plus/> New analysis</button></motion.div>
- <motion.section className="hero" initial={{opacity:0,y:16}} animate={{opacity:1,y:0}} transition={{delay:.08}}><div className="hero-copy"><div className="hero-label"><Sparkles/> YOUR AI MEETING ASSISTANT</div><h2>Every conversation<br/>has a <em>next move.</em></h2><p>Drop in a recording or paste a video link. Aura finds the signal, surfaces decisions, and keeps every follow-up in view.</p><button className="hero-action" onClick={()=>setModal(true)}>Analyze a recording <ArrowUpRight/></button><div className="hero-points"><span><Check/> English & Hinglish</span><span><Check/> YouTube & local files</span><span><Check/> Searchable insights</span></div></div><div className="hero-visual"><div className="orbit o1"/><div className="orbit o2"/><div className="core"><AudioLines/></div><div className="float-card insight"><span className="float-icon"><Sparkles/></span><span><b>Key insights</b><small>Ready to explore</small></span><CheckCircle2/></div><div className="float-card actions"><span className="float-icon green"><ListChecks/></span><span><b>4 action items</b><small>1 completed</small></span></div><div className="sound-bars">{Array.from({length:27},(_,i)=><i key={i} style={{height:(9+Math.abs(Math.sin(i*.8))*27+(i*7)%11)+'px'}}/>)}</div></div></motion.section>
- {liveResult&&<section className="panel" style={{marginTop:24}}><div className="panel-head"><div><h3>{liveResult.title}</h3><p>{liveResult.word_count.toLocaleString()} transcript words · {liveResult.character_count.toLocaleString()} characters</p></div><button className="secondary" onClick={()=>setTab('transcript')}>Open transcript <ArrowUpRight/></button></div><h4>Executive summary</h4><p style={{whiteSpace:'pre-wrap',lineHeight:1.75}}>{liveResult.summary}</p><div className="stats" style={{marginTop:18}}><div className="stat"><div><span>Action items</span></div><p style={{whiteSpace:'pre-wrap'}}>{liveResult.action_items}</p></div><div className="stat"><div><span>Key decisions</span></div><p style={{whiteSpace:'pre-wrap'}}>{liveResult.key_decisions}</p></div><div className="stat"><div><span>Open questions</span></div><p style={{whiteSpace:'pre-wrap'}}>{liveResult.open_questions}</p></div></div><button className="secondary" onClick={()=>window.open(`${(import.meta.env.VITE_API_URL||'http://localhost:8000').replace(/\/$/,'')}/api/analysis/${analysisId}/export?format=pdf`,'_blank')}>Download PDF <Download/></button></section>}
- <div className="section-title"><div><h3>{liveResult?'Analysis results':'Your workspace'}</h3><p>A quick pulse on your meeting intelligence</p></div><button className="text-link" onClick={()=>notify('Activity view coming soon')}>View activity <ArrowUpRight/></button></div>
- <div className="stats"><div className="stat"><div><span>Total recordings</span><i className="stat-icon lavender"><Film/></i></div><strong>08 <small>↗ 2 this week</small></strong><p>Across your workspace</p></div><div className="stat"><div><span>Time processed</span><i className="stat-icon blue"><Clock3/></i></div><strong>2.4<small className="unit"> hrs</small></strong><p>Of conversations understood</p></div><div className="stat"><div><span>Action items</span><i className="stat-icon peach"><Target/></i></div><strong>{String(tasks.length).padStart(2,'0')} <small>{done} completed</small></strong><div className="progress"><i style={{width:done/tasks.length*100+'%'}}/></div></div><div className="stat"><div><span>Insights surfaced</span><i className="stat-icon mint"><Sparkles/></i></div><strong>26</strong><p>Decisions, themes & questions</p></div></div>
- <div className="panels"><section className="panel"><div className="panel-head"><div><h3>{liveResult?liveResult.title:'Recent recordings'}</h3><p>{liveResult?'Your latest AI-generated meeting intelligence':'Pick up where you left off'}</p></div><button className="icon" onClick={()=>notify('More recording options coming soon')}><MoreHorizontal/></button></div>
- <div className="recording"><span className="record-icon"><AudioLines/></span><div className="record-info"><b>Product launch — weekly review <small className="badge">● Analyzed</small></b><p>Today, 10:24 AM <i>·</i> 24 min <i>·</i> English</p></div><button className="icon" onClick={()=>setTab('overview')}><ArrowUpRight/></button></div>
- <div className="recording"><span className="record-icon blue"><Film/></span><div className="record-info"><b>Q4 planning sync <small className="badge">● Analyzed</small></b><p>Yesterday, 3:15 PM <i>·</i> 48 min <i>·</i> English</p></div><button className="icon" onClick={()=>notify('Demo recording not loaded')}><ArrowUpRight/></button></div>
- <div className="recording"><span className="record-icon amber"><Headphones/></span><div className="record-info"><b>Customer interviews <small className="badge">● Analyzed</small></b><p>Dec 04, 11:00 AM <i>·</i> 36 min <i>·</i> Hinglish</p></div><button className="icon" onClick={()=>notify('Demo recording not loaded')}><ArrowUpRight/></button></div><button className="panel-bottom" onClick={()=>notify('Recordings library coming soon')}>Explore all recordings <ArrowUpRight/></button></section>
- <section className="panel"><div className="panel-head"><div><h3>Action items</h3><p>Keep the momentum going</p></div><button className="text-link" onClick={()=>setTab('actions')}>View all <ArrowUpRight/></button></div><div className="task-meta"><span>{done} of {tasks.length} completed</span><b>{Math.round(done/tasks.length*100)}%</b></div><div className="progress large"><i style={{width:done/tasks.length*100+'%'}}/></div>{tasks.slice(0,3).map(t=><label className={'task '+(t.done?'done':'')} key={t.id}><input type="checkbox" checked={t.done} onChange={()=>setTasks(v=>v.map(x=>x.id===t.id?{...x,done:!x.done}:x))}/><span className="check"><Check/></span><span><b>{t.title}</b><small>{t.owner} <i>·</i> {t.due}</small></span></label>)}<button className="panel-bottom" onClick={()=>setTab('actions')}>Manage action items <ArrowUpRight/></button></section></div>
- <footer><span><Sparkles/> Thoughtfully summarized by Aura</span><span>Made for clearer conversations <b>✳</b></span></footer>
- {tab!=='overview'&&<div className="workspace-view"><div className="view-head"><div><div className="eyebrow">RECORDING WORKSPACE</div><h2>{tab==='actions'?'Action items':tab==='transcript'?'Transcript':'Ask Aura'}</h2></div><button className="secondary" onClick={()=>setTab('overview')}>Back to overview</button></div>
- {tab==='actions'&&<section className="panel"><div className="panel-head"><div><h3>Follow-ups from this meeting</h3><p>Update progress as work gets done</p></div><span className="badge">{done}/{tasks.length} done</span></div><div className="search-field"><Search/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search action items or owners"/></div>{filtered.map(t=><label className="task full-task" key={t.id}><input type="checkbox" checked={t.done} onChange={()=>setTasks(v=>v.map(x=>x.id===t.id?{...x,done:!x.done}:x))}/><span className="check"><Check/></span><span><b>{t.title}</b><small>{t.owner} <i>·</i> Due {t.due}</small></span></label>)}</section>}
- {tab==='transcript'&&<section className="panel"><div className="panel-head"><div><h3>{liveResult?.title||'Product launch — weekly review'}</h3><p>{liveResult?`${liveResult.word_count.toLocaleString()} words · ${language} · Searchable transcript`:'24 min · English · Searchable transcript'}</p></div><button className="secondary" onClick={()=>download('transcript')}><Download/> Download</button></div><div className="search-field"><Search/><input value={transcriptSearch} onChange={e=>setTranscriptSearch(e.target.value)} placeholder="Find in transcript..."/></div><pre className="transcript">{marked}</pre></section>}
- {tab==='ask'&&<section className="panel chat-panel"><div className="chat-intro"><span><Sparkles/></span><h3>Ask anything about this recording.</h3><p>{liveResult?'Answers are grounded in your analyzed transcript.':'Answers are grounded in the conversation, not the internet.'}</p></div><div className="suggestions">{['What decisions were made?','List the owners and deadlines','What risks were raised?'].map(q=><button onClick={()=>ask(q)}>{q}<ArrowUpRight/></button>)}</div><div className="messages">{messages.map((m,i)=><div className={'message '+m.role} key={i}><span>{m.role==='assistant'?<Sparkles/>:'CA'}</span><p>{m.text}</p><button title="Copy answer" onClick={()=>{navigator.clipboard?.writeText(m.text);notify('Copied to clipboard')}}><Copy/></button></div>)}</div><form className="chat-form" onSubmit={e=>{e.preventDefault();ask()}}><input value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder="Ask a question about this recording..."/><button disabled={!chatInput.trim()}><Send/></button></form></section>}
- </div>}
- </div></main>
- <AnimatePresence>{modal&&<motion.div className="backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false)}}><motion.div className="modal" initial={{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:12}}><div className="modal-head"><div><div className="eyebrow">NEW WORKSPACE</div><h2>Bring a conversation to life.</h2><p>Start with a video link or upload a recording from your device.</p></div><button className="icon" onClick={()=>setModal(false)}><X/></button></div><div className="source-tabs"><button className={source==='youtube'?'selected':''} onClick={()=>setSource('youtube')}><Globe2/> YouTube link</button><button className={source==='file'?'selected':''} onClick={()=>setSource('file')}><Upload/> Upload a file</button></div>{source==='youtube'?<div className="field"><label>VIDEO URL</label><div className="url-input"><Globe2/><input value={url} onChange={e=>setUrl(e.target.value)} placeholder="Paste a YouTube video link..."/></div><small>Public and unlisted YouTube videos are supported.</small></div>:<div className="dropzone" onClick={()=>fileRef.current?.click()}><input ref={fileRef} type="file" accept=".mp3,.mp4,.wav,.m4a,.mov,.mkv,.webm" hidden onChange={e=>setFile(e.target.files?.[0]||null)}/><span><Upload/></span><b>{file?file.name:'Drop your recording here'}</b><p>{file?'Ready to analyze · '+(file.size/1048576).toFixed(1)+' MB':'or browse files from your device'}</p><small>MP3, MP4, WAV, M4A, MOV, MKV, WEBM</small></div>}<div className="field"><label>TRANSCRIPTION LANGUAGE</label><div className="languages"><button className={language==='English'?'chosen':''} onClick={()=>setLanguage('English')}>English <small>Whisper</small></button><button className={language==='Hinglish'?'chosen':''} onClick={()=>setLanguage('Hinglish')}>Hinglish <small>Sarvam AI</small></button></div></div><div className="modal-foot"><span><Zap/> Usually takes a few minutes</span><button className="primary" onClick={analyze} disabled={busy}>{busy?<LoaderCircle className="spin"/>:null} Analyze recording <ArrowUpRight/></button></div></motion.div></motion.div>}</AnimatePresence>
- <AnimatePresence>{busy&&<motion.div className="processing" initial={{opacity:0,y:15}} animate={{opacity:1,y:0}} exit={{opacity:0,y:15}}><LoaderCircle className="spin"/><span><b>Analyzing your recording</b><small>Transcribing · extracting insights · building Q&A</small></span></motion.div>}</AnimatePresence>
- <AnimatePresence>{toast&&<motion.div className="toast" initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={{opacity:0}}><CheckCircle2/>{toast}</motion.div>}</AnimatePresence>
- </div>
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Activity, ArrowDownToLine, ArrowLeft, ArrowRight, AudioLines, CheckCircle2, Clock3, FileAudio, FileText, Film, FolderOpen, LayoutDashboard, ListChecks, LoaderCircle, LogOut, Menu, MessageCircle, Moon, Plus, Search, Send, Settings2, Sparkles, Sun, Upload, WandSparkles, X, Youtube } from 'lucide-react';
+import { AnalysisJob, AnalysisResult, askAura, createFileAnalysis, createYouTubeAnalysis, getAnalysis, listAnalyses } from './api';
+import { supabase } from './supabase';
+
+type Page = 'overview' | 'recordings' | 'actions' | 'search' | 'settings';
+type DetailTab = 'summary' | 'transcript' | 'decisions' | 'questions' | 'ask';
+
+const navItems: { id: Page; label: string; icon: typeof Activity }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'recordings', label: 'Recordings', icon: FolderOpen },
+  { id: 'actions', label: 'Action items', icon: ListChecks },
+  { id: 'search', label: 'Search', icon: Search },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
+];
+
+function lines(value?: string) {
+  return (value || '').split(/\n+/).map(s => s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(Boolean);
+}
+function dateLabel(value?: string) {
+  if (!value) return 'Date unavailable';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? 'Date unavailable' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+function statusLabel(status: AnalysisJob['status']) {
+  return status === 'completed' ? 'Ready' : status === 'failed' ? 'Needs attention' : status === 'processing' ? 'Processing' : 'Queued';
+}
+function saveText(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
+}
+
+export default function App() {
+  const [page, setPage] = useState<Page>('overview');
+  const [jobs, setJobs] = useState<AnalysisJob[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<DetailTab>('summary');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [modal, setModal] = useState(false);
+  const [source, setSource] = useState<'youtube' | 'file'>('youtube');
+  const [url, setUrl] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [language, setLanguage] = useState('english');
+  const [submitting, setSubmitting] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [chatMessages, setChatMessages] = useState<{role:'assistant'|'user';text:string}[]>([]);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [dark, setDark] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [toast, setToast] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const current = jobs.find(j => j.id === selectedId) || null;
+  const result: AnalysisResult | null = current?.result || null;
+
+  const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2800); };
+  const refresh = useCallback(async (quiet = false) => {
+    if (!quiet) setRefreshing(true);
+    try {
+      const data = await listAnalyses();
+      setJobs(data.items || []);
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load your recordings.');
+    } finally { setLoading(false); setRefreshing(false); }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!jobs.some(j => j.status === 'queued' || j.status === 'processing')) return;
+    const timer = window.setInterval(() => { void refresh(true); }, 4000);
+    return () => window.clearInterval(timer);
+  }, [jobs, refresh]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const selected = jobs.find(j => j.id === selectedId);
+    if (!selected || selected.status !== 'completed' || selected.result) return;
+    getAnalysis(selectedId).then(updated => setJobs(old => old.map(j => j.id === updated.id ? updated : j))).catch(() => undefined);
+  }, [selectedId, jobs]);
+
+  const completed = jobs.filter(j => j.status === 'completed');
+  const processing = jobs.filter(j => j.status === 'queued' || j.status === 'processing');
+  const actionItems = useMemo(() => completed.flatMap(job => lines(job.result?.action_items).map((text, index) => ({ id: job.id + ':' + index, text, title: job.result?.title || 'Untitled recording', jobId: job.id }))), [completed]);
+  const searchable = useMemo(() => jobs.filter(job => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    const r = job.result;
+    return [r?.title, r?.summary, r?.transcript, r?.action_items, r?.key_decisions, r?.open_questions, job.status].some(v => (v || '').toLowerCase().includes(q));
+  }), [jobs, query]);
+
+  const openJob = async (job: AnalysisJob) => {
+    setSelectedId(job.id); setDetailTab('summary'); setPage('recordings'); setChatMessages([]);
+    if (job.status === 'completed' && !job.result) {
+      try { const full = await getAnalysis(job.id); setJobs(old => old.map(j => j.id === full.id ? full : j)); }
+      catch (e) { notify(e instanceof Error ? e.message : 'Could not open this recording'); }
+    }
+  };
+
+  const analyze = async () => {
+    if (source === 'youtube' && !url.trim()) { notify('Paste a YouTube URL first.'); return; }
+    if (source === 'file' && !file) { fileRef.current?.click(); return; }
+    setSubmitting(true);
+    try {
+      const job = source === 'youtube' ? await createYouTubeAnalysis(url.trim(), language) : await createFileAnalysis(file!, language);
+      setModal(false); setUrl(''); setFile(null); setPage('recordings');
+      await refresh(true);
+      setSelectedId(job.id);
+      notify('Your recording is in the processing queue.');
+    } catch (e) { notify(e instanceof Error ? e.message : 'Could not start analysis.'); }
+    finally { setSubmitting(false); }
+  };
+
+  const ask = async (question = chatInput) => {
+    if (!question.trim() || !current) return;
+    const prompt = question.trim();
+    setChatMessages(old => [...old, { role: 'user', text: prompt }]); setChatInput(''); setChatBusy(true);
+    try {
+      const response = await askAura(current.id, prompt);
+      setChatMessages(old => [...old, { role: 'assistant', text: response.answer }]);
+    } catch (e) {
+      setChatMessages(old => [...old, { role: 'assistant', text: e instanceof Error ? e.message : 'Could not answer this question.' }]);
+    } finally { setChatBusy(false); }
+  };
+
+  const exportReport = () => {
+    if (!result) return;
+    saveText('aura-' + (result.title || 'analysis').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.md',
+      '# ' + result.title + '\n\n## Summary\n' + result.summary + '\n\n## Action items\n' + result.action_items + '\n\n## Key decisions\n' + result.key_decisions + '\n\n## Open questions\n' + result.open_questions + '\n\n## Transcript\n' + result.transcript);
+  };
+
+  const navigate = (id: Page) => { setPage(id); setSelectedId(null); setMobileNav(false); };
+  const greetingName = supabase?.auth.getUser ? 'your workspace' : 'your workspace';
+
+  return <div className={'aura-app ' + (dark ? 'dark' : '')}>
+    <aside className={'aura-sidebar ' + (mobileNav ? 'show' : '')}>
+      <button className="aura-brand" onClick={() => navigate('overview')}><span><AudioLines/></span>aura<span className="brand-period">.</span></button>
+      <div className="aura-workspace-chip"><span className="workspace-letter">A</span><span><b>Personal workspace</b><small>Private workspace</small></span><span className="workspace-chevron">⌄</span></div>
+      <button className="aura-create" onClick={() => { setModal(true); setMobileNav(false); }}><Plus size={17}/> New analysis <kbd>⌘ K</kbd></button>
+      <div className="aura-nav-label">WORKSPACE</div>
+      <nav className="aura-nav">{navItems.map(item => { const Icon = item.icon; return <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => navigate(item.id)}><Icon size={17}/><span>{item.label}</span>{item.id === 'recordings' && <small>{jobs.length}</small>}{item.id === 'actions' && <small>{actionItems.length}</small>}</button>; })}</nav>
+      <div className="aura-sidebar-bottom">
+        <div className="aura-storage-note"><span><Sparkles size={14}/> Your workspace</span><b>{jobs.length} {jobs.length === 1 ? 'recording' : 'recordings'}</b><small>Only your authenticated analyses appear here.</small></div>
+        <button className="aura-profile" onClick={() => navigate('settings')}><span className="profile-avatar">A</span><span><b>Account & settings</b><small>Manage your session</small></span><Settings2 size={16}/></button>
+      </div>
+    </aside>
+    {mobileNav && <button className="aura-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)}/>}
+    <main className="aura-main">
+      <header className="aura-topbar">
+        <div className="aura-breadcrumb"><button className="aura-mobile-menu" onClick={() => setMobileNav(true)}><Menu/></button><span>Workspace</span><i>/</i><b>{navItems.find(n => n.id === page)?.label || 'Recording'}</b></div>
+        <div className="aura-top-actions"><span className="aura-live"><i/> Live workspace</span><button className="aura-icon-button" onClick={() => setDark(v => !v)} aria-label="Toggle theme">{dark ? <Sun/> : <Moon/>}</button><button className="aura-user-pill" onClick={() => navigate('settings')}>Account <span>A</span></button></div>
+      </header>
+      <div className="aura-content">
+        <AnimatePresence mode="wait">
+          {page === 'overview' && <motion.section key="overview" className="aura-page" initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}}>
+            <div className="aura-page-heading"><div><div className="aura-eyebrow"><span/> YOUR INTELLIGENCE WORKSPACE</div><h1>Your conversations.<br/><em>Your next move.</em></h1><p>One clear place for every recording, decision and follow-up.</p></div><button className="aura-primary" onClick={() => setModal(true)}><Plus/> New analysis</button></div>
+            <section className="aura-hero">
+              <div className="aura-hero-orb orb-one"/><div className="aura-hero-orb orb-two"/>
+              <div className="aura-hero-copy"><span className="aura-hero-kicker"><WandSparkles size={14}/> MEETING INTELLIGENCE, IN MOTION</span><h2>Less replaying.<br/><em>More moving forward.</em></h2><p>Bring in a video or recording. Aura turns the conversation into a searchable source of truth.</p><button onClick={() => setModal(true)}>Start with a recording <ArrowRight size={16}/></button><div className="aura-hero-tags"><span>01 · Transcribe</span><span>02 · Understand</span><span>03 · Act</span></div></div>
+              <div className="aura-hero-art" aria-hidden="true"><div className="aura-ring ring-a"/><div className="aura-ring ring-b"/><div className="aura-art-core"><AudioLines/></div><div className="aura-wave">{Array.from({length:34},(_,i)=><i key={i} style={{'--bar':(10+Math.abs(Math.sin(i*.52))*40)+'px'} as React.CSSProperties}/>)}</div><div className="aura-art-label"><Sparkles size={14}/> Conversation → clarity</div></div>
+            </section>
+            {error && <div className="aura-error"><span>{error}</span><button onClick={() => void refresh()}>Retry</button></div>}
+            <div className="aura-section-heading"><div><span>YOUR ACTIVITY</span><h2>A pulse on your workspace</h2></div><button onClick={() => void refresh()}>{refreshing ? <LoaderCircle className="aura-spin"/> : 'Refresh'} <ArrowRight size={14}/></button></div>
+            <div className="aura-metrics">
+              <article><span className="metric-icon purple"><FolderOpen/></span><small>Total recordings</small><strong>{jobs.length}</strong><p>Created in this workspace</p></article>
+              <article><span className="metric-icon blue"><CheckCircle2/></span><small>Completed analyses</small><strong>{completed.length}</strong><p>Ready to explore</p></article>
+              <article><span className="metric-icon orange"><Clock3/></span><small>In progress</small><strong>{processing.length}</strong><p>Queued or processing</p></article>
+              <article><span className="metric-icon green"><ListChecks/></span><small>Extracted action items</small><strong>{actionItems.length}</strong><p>From completed analyses</p></article>
+            </div>
+            <div className="aura-home-grid">
+              <section className="aura-surface aura-recent"><div className="aura-surface-heading"><div><h3>Recent recordings</h3><p>Your actual analysis history</p></div><button onClick={() => navigate('recordings')}>View library <ArrowRight/></button></div>
+                {loading ? <div className="aura-empty"><LoaderCircle className="aura-spin"/> Loading your workspace…</div> : jobs.length === 0 ? <EmptyState icon={<AudioLines/>} title="Your workspace is ready" copy="Your recordings will appear here after your first analysis." action="Analyze your first recording" onAction={() => setModal(true)}/> : <div className="aura-job-list">{jobs.slice(0,5).map(job => <JobRow key={job.id} job={job} onClick={() => void openJob(job)}/>)}</div>}
+              </section>
+              <section className="aura-surface aura-next"><div className="aura-surface-heading"><div><h3>Signals to follow up</h3><p>Action items extracted by Aura</p></div><button onClick={() => navigate('actions')}>Explore <ArrowRight/></button></div>
+                {actionItems.length ? actionItems.slice(0,5).map(item => <button className="aura-action-preview" key={item.id} onClick={() => { const j=jobs.find(x=>x.id===item.jobId); if(j) void openJob(j); }}><span><CheckCircle2/></span><span><b>{item.text}</b><small>{item.title}</small></span><ArrowRight/></button>) : <div className="aura-mini-empty"><ListChecks/><b>No action items yet</b><span>Once Aura analyzes a recording, extracted follow-ups will appear here.</span></div>}
+              </section>
+            </div>
+            <div className="aura-footnote"><Sparkles size={14}/> Every number and item above comes from your authenticated analysis history.</div>
+          </motion.section>}
+
+          {page === 'recordings' && <motion.section key="recordings" className="aura-page" initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}}>
+            {selectedId && current ? <RecordingDetail job={current} tab={detailTab} setTab={setDetailTab} onBack={() => setSelectedId(null)} onExport={exportReport} chatMessages={chatMessages} chatInput={chatInput} setChatInput={setChatInput} ask={ask} chatBusy={chatBusy}/> :
+            <><div className="aura-page-heading compact"><div><div className="aura-eyebrow"><span/> YOUR LIBRARY</div><h1>Recordings <em>library.</em></h1><p>Every analysis you've created, with its current processing status.</p></div><button className="aura-primary" onClick={() => setModal(true)}><Plus/> New analysis</button></div>
+              <div className="aura-toolbar"><div className="aura-searchbox"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search titles, summaries and transcripts…"/></div><button className="aura-secondary" onClick={() => void refresh()}>{refreshing ? <LoaderCircle className="aura-spin"/> : 'Refresh history'}</button></div>
+              <div className="aura-surface aura-library">{loading ? <div className="aura-empty"><LoaderCircle className="aura-spin"/> Loading analyses…</div> : searchable.length ? searchable.map(job=><JobRow key={job.id} job={job} onClick={() => void openJob(job)} large/>) : <EmptyState icon={<FolderOpen/>} title={query ? 'No matching recordings' : 'No recordings yet'} copy={query ? 'Try another search term.' : 'Upload an audio/video file or paste a YouTube link to create your first analysis.'} action={query ? undefined : 'Create an analysis'} onAction={() => setModal(true)}/>}</div>
+            </>}
+          </motion.section>}
+
+          {page === 'actions' && <motion.section key="actions" className="aura-page" initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}}>
+            <div className="aura-page-heading compact"><div><div className="aura-eyebrow"><span/> FOLLOW-THROUGH</div><h1>Action items <em>from your meetings.</em></h1><p>Tasks below are extracted from completed analyses. Open a recording to see their full context.</p></div></div>
+            <div className="aura-surface aura-library">{actionItems.length ? actionItems.map(item=><button className="aura-action-row" key={item.id} onClick={() => { const j=jobs.find(x=>x.id===item.jobId); if(j) void openJob(j); }}><span className="aura-action-check"><CheckCircle2/></span><span><b>{item.text}</b><small>{item.title}</small></span><ArrowRight/></button>) : <EmptyState icon={<ListChecks/>} title="No extracted action items" copy="When an analysis is complete, Aura's extracted follow-ups will be listed here." action="Analyze a recording" onAction={() => setModal(true)}/>}</div>
+          </motion.section>}
+
+          {page === 'search' && <motion.section key="search" className="aura-page" initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}}>
+            <div className="aura-page-heading compact"><div><div className="aura-eyebrow"><span/> FIND THE SIGNAL</div><h1>Search your <em>conversations.</em></h1><p>Find details across the titles, summaries, action items and transcripts Aura has processed.</p></div></div>
+            <div className="aura-searchbox aura-search-large"><Search/><input autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder="Try “launch date”, “customer feedback” or a name…"/></div>
+            <div className="aura-search-results">{query.trim() ? searchable.map(job=><JobRow key={job.id} job={job} onClick={() => void openJob(job)} large/>) : <div className="aura-search-hint"><Search/><b>Search across your own workspace</b><span>Type a phrase to find matching recordings and transcript content.</span></div>}{query.trim() && !searchable.length && <EmptyState icon={<Search/>} title="No matches found" copy="Try a different keyword or phrase."/>}</div>
+          </motion.section>}
+
+          {page === 'settings' && <motion.section key="settings" className="aura-page" initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}}>
+            <div className="aura-page-heading compact"><div><div className="aura-eyebrow"><span/> PREFERENCES</div><h1>Workspace <em>settings.</em></h1><p>Account and session controls for your Aura workspace.</p></div></div>
+            <div className="aura-settings-grid"><section className="aura-surface"><div className="aura-settings-icon"><Settings2/></div><h3>Account session</h3><p>Your workspace is protected by Supabase authentication. Only analyses associated with your signed-in account are listed.</p><div className="aura-setting-line"><span>Authentication</span><b className="aura-status-good">Connected</b></div><div className="aura-setting-line"><span>Workspace recordings</span><b>{jobs.length}</b></div><div className="aura-setting-line"><span>Theme</span><button onClick={() => setDark(v=>!v)}>{dark ? 'Dark' : 'Light'} · Change</button></div><button className="aura-danger-button" onClick={() => void supabase?.auth.signOut()}><LogOut size={16}/> Sign out</button></section>
+              <section className="aura-surface"><div className="aura-settings-icon"><Activity/></div><h3>Data & availability</h3><p>Current deployment stores analysis jobs in the API process memory. This means history can disappear when the free Render service restarts or sleeps.</p><div className="aura-setting-line"><span>History in current API process</span><b>{jobs.length} records</b></div><div className="aura-setting-line"><span>Persistent database history</span><b className="aura-status-warn">Not configured</b></div><div className="aura-setting-note">A persistent Supabase-backed analysis table is the next infrastructure step for durable history and saved task status.</div></section></div>
+          </motion.section>}
+        </AnimatePresence>
+      </div>
+    </main>
+
+    <AnimatePresence>{modal && <motion.div className="aura-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false);}}><motion.div className="aura-modal" initial={{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:12}}><div className="aura-modal-head"><div><div className="aura-eyebrow"><span/> NEW ANALYSIS</div><h2>Bring a conversation in.</h2><p>Start with a YouTube URL or a recording from your device.</p></div><button className="aura-icon-button" onClick={()=>setModal(false)}><X/></button></div><div className="aura-source-switch"><button className={source==='youtube'?'selected':''} onClick={()=>setSource('youtube')}><Youtube/> YouTube URL</button><button className={source==='file'?'selected':''} onClick={()=>setSource('file')}><Upload/> Upload file</button></div>
+      {source==='youtube' ? <label className="aura-field">VIDEO URL<div><Youtube/><input value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…"/></div></label> : <div className="aura-upload-zone" onClick={()=>fileRef.current?.click()}><input ref={fileRef} type="file" hidden accept=".mp3,.mp4,.wav,.m4a,.mov,.mkv,.webm" onChange={e=>setFile(e.target.files?.[0] || null)}/><Upload/><b>{file ? file.name : 'Choose a recording to upload'}</b><span>{file ? (file.size/1048576).toFixed(1)+' MB · Ready to analyze' : 'MP3, MP4, WAV, M4A, MOV, MKV or WEBM'}</span></div>}
+      <label className="aura-field">TRANSCRIPTION LANGUAGE<select value={language} onChange={e=>setLanguage(e.target.value)}><option value="english">English</option><option value="hinglish">Hinglish</option></select></label>
+      <div className="aura-modal-footer"><span><Clock3/> Analysis runs on your Aura API</span><button className="aura-primary" disabled={submitting} onClick={()=>void analyze()}>{submitting ? <LoaderCircle className="aura-spin"/> : <Sparkles/>} {submitting ? 'Starting…' : 'Start analysis'} <ArrowRight/></button></div></motion.div></motion.div>}</AnimatePresence>
+    <AnimatePresence>{toast && <motion.div className="aura-toast" initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={{opacity:0}}><CheckCircle2/>{toast}</motion.div>}</AnimatePresence>
+  </div>;
+}
+
+function EmptyState({icon,title,copy,action,onAction}:{icon:React.ReactNode;title:string;copy:string;action?:string;onAction?:()=>void}) {
+  return <div className="aura-empty-state"><span>{icon}</span><h3>{title}</h3><p>{copy}</p>{action && <button onClick={onAction}>{action} <ArrowRight size={15}/></button>}</div>;
+}
+function JobRow({job,onClick,large=false}:{job:AnalysisJob;onClick:()=>void;large?:boolean}) {
+  const Icon = job.source_type === 'youtube' ? Youtube : FileAudio;
+  return <button className={'aura-job-row ' + (large?'large':'')} onClick={onClick}><span className="aura-job-icon"><Icon/></span><span className="aura-job-copy"><b>{job.result?.title || (job.source_type === 'youtube' ? 'YouTube recording' : 'Uploaded recording')}</b><small>{dateLabel(job.created_at)} <i>·</i> {(job.language || 'English').toUpperCase()} <i>·</i> {job.source_type === 'youtube' ? 'YouTube' : 'File upload'}</small>{job.status === 'failed' && <small className="aura-job-error">{job.error || 'Analysis failed'}</small>}</span><span className={'aura-job-status ' + job.status}>{job.status === 'processing' || job.status === 'queued' ? <LoaderCircle className="aura-spin"/> : <i/>}{statusLabel(job.status)}</span><ArrowRight className="aura-row-arrow"/></button>;
+}
+function RecordingDetail({job,tab,setTab,onBack,onExport,chatMessages,chatInput,setChatInput,ask,chatBusy}:{job:AnalysisJob;tab:DetailTab;setTab:(t:DetailTab)=>void;onBack:()=>void;onExport:()=>void;chatMessages:{role:'assistant'|'user';text:string}[];chatInput:string;setChatInput:(s:string)=>void;ask:(q?:string)=>void;chatBusy:boolean}) {
+  const r=job.result;
+  const tabs: {id:DetailTab;label:string;icon:typeof FileText}[]=[{id:'summary',label:'Summary',icon:FileText},{id:'transcript',label:'Transcript',icon:AudioLines},{id:'decisions',label:'Decisions',icon:CheckCircle2},{id:'questions',label:'Open questions',icon:MessageCircle},{id:'ask',label:'Ask Aura',icon:Sparkles}];
+  return <div className="aura-detail"><button className="aura-back-link" onClick={onBack}><ArrowLeft/> Back to recordings</button><div className="aura-detail-heading"><div><div className="aura-eyebrow"><span/> RECORDING INTELLIGENCE</div><h1>{r?.title || (job.source_type==='youtube'?'YouTube recording':'Uploaded recording')}</h1><p>{dateLabel(job.created_at)} · {(job.language || 'English').toUpperCase()} · {statusLabel(job.status)}</p></div>{r && <button className="aura-secondary" onClick={onExport}><ArrowDownToLine/> Export report</button>}</div>
+    {job.status !== 'completed' ? <div className="aura-surface aura-processing-state"><LoaderCircle className="aura-spin"/><h3>{job.status==='failed'?'This analysis needs attention':job.status==='queued'?'Your recording is queued':'Aura is analyzing your recording'}</h3><p>{job.error || job.stage || 'Your recording will appear here when processing is complete.'}</p></div> : !r ? <div className="aura-surface aura-empty">Loading analysis details…</div> : <>
+      <div className="aura-detail-tabs">{tabs.map(t=>{const Icon=t.icon;return <button key={t.id} className={tab===t.id?'active':''} onClick={()=>setTab(t.id)}><Icon/>{t.label}</button>;})}</div>
+      <div className="aura-detail-content">
+        {tab==='summary' && <div className="aura-surface aura-summary"><div className="aura-content-eyebrow"><Sparkles/> EXECUTIVE SUMMARY</div><p>{r.summary || 'No summary was returned for this recording.'}</p><div className="aura-insight-grid"><article><span><ListChecks/></span><small>ACTION ITEMS</small><b>{lines(r.action_items).length}</b><p>{lines(r.action_items).slice(0,3).join(' · ') || 'No action items extracted'}</p></article><article><span><CheckCircle2/></span><small>KEY DECISIONS</small><b>{lines(r.key_decisions).length}</b><p>{lines(r.key_decisions).slice(0,3).join(' · ') || 'No decisions extracted'}</p></article><article><span><MessageCircle/></span><small>OPEN QUESTIONS</small><b>{lines(r.open_questions).length}</b><p>{lines(r.open_questions).slice(0,3).join(' · ') || 'No open questions extracted'}</p></article></div></div>}
+        {tab==='transcript' && <div className="aura-surface"><div className="aura-surface-heading"><div><h3>Full transcript</h3><p>{r.word_count?.toLocaleString() || r.transcript.split(/\s+/).filter(Boolean).length.toLocaleString()} words · {r.character_count?.toLocaleString() || r.transcript.length.toLocaleString()} characters</p></div><button onClick={()=>saveText('aura-transcript.txt',r.transcript)}><ArrowDownToLine/> Download</button></div><pre className="aura-transcript">{r.transcript || 'No transcript available.'}</pre></div>}
+        {tab==='decisions' && <ContentList title="Key decisions" value={r.key_decisions} icon={<CheckCircle2/>}/>}
+        {tab==='questions' && <ContentList title="Open questions" value={r.open_questions} icon={<MessageCircle/>}/>}
+        {tab==='ask' && <div className="aura-surface aura-chat"><div className="aura-chat-intro"><span><Sparkles/></span><h3>Ask this recording anything.</h3><p>Answers are generated from this recording's retrieval pipeline.</p></div><div className="aura-chat-suggestions">{['What were the key decisions?','Summarize the risks discussed','List owners and deadlines'].map(q=><button key={q} onClick={()=>ask(q)}>{q}<ArrowRight/></button>)}</div><div className="aura-chat-messages">{chatMessages.map((m,i)=><div key={i} className={'aura-chat-message '+m.role}><span>{m.role==='assistant'?<Sparkles/>:'You'}</span><p>{m.text}</p></div>)}{chatBusy&&<div className="aura-chat-message assistant"><span><Sparkles/></span><p><LoaderCircle className="aura-spin"/> Thinking…</p></div>}</div><form className="aura-chat-form" onSubmit={e=>{e.preventDefault();ask();}}><input value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder="Ask a question about this recording…"/><button disabled={!chatInput.trim()||chatBusy}><Send/></button></form></div>}
+      </div>
+    </>}
+  </div>;
+}
+function ContentList({title,value,icon}:{title:string;value?:string;icon:React.ReactNode}) {
+  const items=lines(value);
+  return <div className="aura-surface"><div className="aura-surface-heading"><div><h3>{title}</h3><p>Extracted from this recording</p></div></div>{items.length ? <div className="aura-content-list">{items.map((item,i)=><div key={i}><span>{icon}</span><p>{item}</p></div>)}</div> : <EmptyState icon={icon} title={'No '+title.toLowerCase()+' extracted'} copy="Aura did not identify any items in this recording."/>}</div>;
 }
