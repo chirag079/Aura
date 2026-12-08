@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Activity, ArrowDownToLine, ArrowLeft, ArrowRight, AudioLines, CheckCircle2, Clock3, FileAudio, FileText, Film, FolderOpen, LayoutDashboard, ListChecks, LoaderCircle, LogOut, Menu, MessageCircle, Moon, Plus, Search, Send, Settings2, Sparkles, Sun, Upload, WandSparkles, X, Youtube } from 'lucide-react';
-import { AnalysisJob, AnalysisResult, askAura, createFileAnalysis, getAnalysis, listAnalyses } from './api';
+import { AnalysisJob, AnalysisResult, askAura, createFileAnalysis, downloadAnalysisPdf, getAnalysis, listAnalyses } from './api';
 import { supabase } from './supabase';
 
 type Page = 'overview' | 'recordings' | 'actions' | 'search' | 'settings';
@@ -32,7 +32,7 @@ function saveText(name: string, text: string) {
   const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
 }
 
-export default function App() {
+export default function App({ userEmail = '' }: { userEmail?: string }) {
   const [page, setPage] = useState<Page>('overview');
   const [jobs, setJobs] = useState<AnalysisJob[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -125,10 +125,10 @@ export default function App() {
     } finally { setChatBusy(false); }
   };
 
-  const exportReport = () => {
-    if (!result) return;
-    saveText('aura-' + (result.title || 'analysis').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.md',
-      '# ' + result.title + '\n\n## Summary\n' + result.summary + '\n\n## Action items\n' + result.action_items + '\n\n## Key decisions\n' + result.key_decisions + '\n\n## Open questions\n' + result.open_questions + '\n\n## Transcript\n' + result.transcript);
+  const exportReport = async () => {
+    if (!current?.id || !result) return;
+    try { await downloadAnalysisPdf(current.id); notify('Your formatted PDF report is ready.'); }
+    catch (e) { notify(e instanceof Error ? e.message : 'Could not download the PDF report.'); }
   };
 
   const navigate = (id: Page) => { setPage(id); setSelectedId(null); setMobileNav(false); };
@@ -150,7 +150,7 @@ export default function App() {
     <main className="aura-main">
       <header className="aura-topbar">
         <div className="aura-breadcrumb"><button className="aura-mobile-menu" onClick={() => setMobileNav(true)}><Menu/></button><span>Workspace</span><i>/</i><b>{navItems.find(n => n.id === page)?.label || 'Recording'}</b></div>
-        <div className="aura-top-actions"><span className="aura-live"><i/> Live workspace</span><button className="aura-icon-button" onClick={() => setDark(v => !v)} aria-label="Toggle theme">{dark ? <Sun/> : <Moon/>}</button><button className="aura-user-pill" onClick={() => navigate('settings')}>Account <span>A</span></button></div>
+        <div className="aura-top-actions"><span className="aura-live"><i/> Live workspace</span><span className="aura-account-email" title={userEmail}>{userEmail || "Your workspace"}</span><button className="aura-icon-button" onClick={() => setDark(v => !v)} aria-label="Toggle theme">{dark ? <Sun/> : <Moon/>}</button><button className="aura-user-pill" onClick={() => navigate('settings')}>Account <span>A</span></button></div>
       </header>
       <div className="aura-content">
         <AnimatePresence mode="wait">
@@ -238,7 +238,7 @@ function JobRow({job,onClick,large=false}:{job:AnalysisJob;onClick:()=>void;larg
 function RecordingDetail({job,tab,setTab,onBack,onExport,chatMessages,chatInput,setChatInput,ask,chatBusy}:{job:AnalysisJob;tab:DetailTab;setTab:(t:DetailTab)=>void;onBack:()=>void;onExport:()=>void;chatMessages:{role:'assistant'|'user';text:string}[];chatInput:string;setChatInput:(s:string)=>void;ask:(q?:string)=>void;chatBusy:boolean}) {
   const r=job.result;
   const tabs: {id:DetailTab;label:string;icon:typeof FileText}[]=[{id:'summary',label:'Summary',icon:FileText},{id:'transcript',label:'Transcript',icon:AudioLines},{id:'decisions',label:'Decisions',icon:CheckCircle2},{id:'questions',label:'Open questions',icon:MessageCircle},{id:'ask',label:'Ask Aura',icon:Sparkles}];
-  return <div className="aura-detail"><button className="aura-back-link" onClick={onBack}><ArrowLeft/> Back to recordings</button><div className="aura-detail-heading"><div><div className="aura-eyebrow"><span/> RECORDING INTELLIGENCE</div><h1>{r?.title || (job.source_type==='youtube'?'YouTube recording':'Uploaded recording')}</h1><p>{dateLabel(job.created_at)} · {(job.language || 'English').toUpperCase()} · {statusLabel(job.status)}</p></div>{r && <button className="aura-secondary" onClick={onExport}><ArrowDownToLine/> Export report</button>}</div>
+  return <div className="aura-detail"><button className="aura-back-link" onClick={onBack}><ArrowLeft/> Back to recordings</button><div className="aura-detail-heading"><div><div className="aura-eyebrow"><span/> RECORDING INTELLIGENCE</div><h1>{r?.title || (job.source_type==='youtube'?'YouTube recording':'Uploaded recording')}</h1><p>{dateLabel(job.created_at)} · {(job.language || 'English').toUpperCase()} · {statusLabel(job.status)}</p></div>{r && <button className="aura-primary aura-pdf-button" onClick={onExport}><ArrowDownToLine/> Download PDF report</button>}</div>
     {job.status !== 'completed' ? <div className="aura-surface aura-processing-state"><LoaderCircle className="aura-spin"/><h3>{job.status==='failed'?'This analysis needs attention':job.status==='queued'?'Your recording is queued':'Aura is analyzing your recording'}</h3><p>{job.error || job.stage || 'Your recording will appear here when processing is complete.'}</p></div> : !r ? <div className="aura-surface aura-empty">Loading analysis details…</div> : <>
       <div className="aura-detail-tabs">{tabs.map(t=>{const Icon=t.icon;return <button key={t.id} className={tab===t.id?'active':''} onClick={()=>setTab(t.id)}><Icon/>{t.label}</button>;})}</div>
       <div className="aura-detail-content">
