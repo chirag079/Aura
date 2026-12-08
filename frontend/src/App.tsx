@@ -252,12 +252,24 @@ function RecordingDetail({job,tab,setTab,onBack,onExport,chatMessages,chatInput,
   </div>;
 }
 function FormattedContent({value}:{value:string}) {
-  const blocks=value.split('\n').map(line=>line.trim()).filter(Boolean);
-  return <div className="aura-formatted-content">{blocks.map((line,i)=>{
-    const heading=line.match(/^#{1,3}\\s+(.+)/);
-    const bullet=line.match(/^(?:[-*•]|\\d+[.)])\\s+(.+)/);
-    const content=(heading?.[1] || bullet?.[1] || line).replace(/\\*\\*(.*?)\\*\\*/g,'$1');
-    return heading?<h3 key={i}>{content}</h3>:bullet?<div className="aura-formatted-bullet" key={i}><span/><p>{content}</p></div>:<p key={i}>{content}</p>;
+  const normalized = (value || '')
+    .replace(/\r/g, '')
+    .replace(/\s+\*\*(?=[^*]+\*\*\s*(?:[:—–-]))/g, '\n**')
+    .replace(/\s+(?=(?:[-•]\s+|\d+[.)]\s+))/g, '\n')
+    .replace(/\s+(?=\*\*(?:Meeting Summary|Problem Statement|Proposed Solution|Key Capabilities|Performance & Cost Impact|Best-Practice Recommendations|Strategic Takeaway|Action Items|Key Decisions|Open Questions)\*\*)/gi, '\n');
+  const blocks = normalized.split(/\n+/).map(line => line.trim()).filter(Boolean);
+  const inline = (text:string) => text.split(/(\*\*[^*]+\*\*)/g).map((part,index) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <strong key={index}>{part.slice(2,-2)}</strong> : part
+  );
+  return <div className="aura-formatted-content">{blocks.map((raw,i)=>{
+    const heading = raw.match(/^#{1,3}\s+(.+)/);
+    const bullet = raw.match(/^(?:[-*•]|\d+[.)])\s+(.+)/);
+    const label = !heading && !bullet ? raw.match(/^\*\*([^*]+)\*\*\s*[:—–-]\s*(.*)$/) : null;
+    if (heading) return <h3 key={i}>{inline(heading[1])}</h3>;
+    if (label) return <section className="aura-formatted-section" key={i}><h3>{label[1]}</h3>{label[2] && <p>{inline(label[2])}</p>}</section>;
+    if (bullet) return <div className="aura-formatted-bullet" key={i}><span/><p>{inline(bullet[1])}</p></div>;
+    return <p key={i}>{inline(raw.replace(/^\*\*(.*?)\*\*$/, '$1'))}</p>;
   })}</div>;
 }
 function ContentList({title,value,icon}:{title:string;value?:string;icon:ReactNode}) {
