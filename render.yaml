@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: aura-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    plan: starter
+    disk:
+      name: aura-data
+      mountPath: /app/data
+      sizeGB: 10
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: WHISPER_MODEL
+        value: base
+      - key: AURA_DATA_DIR
+        value: /app/data
+      - key: CORS_ORIGINS
+        sync: false
