@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Activity, ArrowDownToLine, ArrowLeft, ArrowRight, AudioLines, CheckCircle2, Clock3, FileAudio, FileText, Film, FolderOpen, LayoutDashboard, ListChecks, LoaderCircle, LogOut, Menu, MessageCircle, Moon, Plus, Search, Send, Settings2, Sparkles, Sun, Upload, WandSparkles, X, Youtube } from 'lucide-react';
 import { AnalysisJob, AnalysisResult, askAura, createFileAnalysis, createYouTubeAnalysis, getAnalysis, listAnalyses } from './api';
@@ -133,7 +134,7 @@ export default function App() {
   };
 
   const navigate = (id: Page) => { setPage(id); setSelectedId(null); setMobileNav(false); };
-  const greetingName = supabase?.auth.getUser ? 'your workspace' : 'your workspace';
+  
 
   return <div className={'aura-app ' + (dark ? 'dark' : '')}>
     <aside className={'aura-sidebar ' + (mobileNav ? 'show' : '')}>
@@ -160,7 +161,7 @@ export default function App() {
             <section className="aura-hero">
               <div className="aura-hero-orb orb-one"/><div className="aura-hero-orb orb-two"/>
               <div className="aura-hero-copy"><span className="aura-hero-kicker"><WandSparkles size={14}/> MEETING INTELLIGENCE, IN MOTION</span><h2>Less replaying.<br/><em>More moving forward.</em></h2><p>Bring in a video or recording. Aura turns the conversation into a searchable source of truth.</p><button onClick={() => setModal(true)}>Start with a recording <ArrowRight size={16}/></button><div className="aura-hero-tags"><span>01 · Transcribe</span><span>02 · Understand</span><span>03 · Act</span></div></div>
-              <div className="aura-hero-art" aria-hidden="true"><div className="aura-ring ring-a"/><div className="aura-ring ring-b"/><div className="aura-art-core"><AudioLines/></div><div className="aura-wave">{Array.from({length:34},(_,i)=><i key={i} style={{'--bar':(10+Math.abs(Math.sin(i*.52))*40)+'px'} as React.CSSProperties}/>)}</div><div className="aura-art-label"><Sparkles size={14}/> Conversation → clarity</div></div>
+              <div className="aura-hero-art" aria-hidden="true"><div className="aura-ring ring-a"/><div className="aura-ring ring-b"/><div className="aura-art-core"><AudioLines/></div><div className="aura-wave">{Array.from({length:34},(_,i)=><i key={i} style={{'--bar':(10+Math.abs(Math.sin(i*.52))*40)+'px'} as CSSProperties}/>)}</div><div className="aura-art-label"><Sparkles size={14}/> Conversation → clarity</div></div>
             </section>
             {error && <div className="aura-error"><span>{error}</span><button onClick={() => void refresh()}>Retry</button></div>}
             <div className="aura-section-heading"><div><span>YOUR ACTIVITY</span><h2>A pulse on your workspace</h2></div><button onClick={() => void refresh()}>{refreshing ? <LoaderCircle className="aura-spin"/> : 'Refresh'} <ArrowRight size={14}/></button></div>
@@ -217,7 +218,7 @@ export default function App() {
   </div>;
 }
 
-function EmptyState({icon,title,copy,action,onAction}:{icon:React.ReactNode;title:string;copy:string;action?:string;onAction?:()=>void}) {
+function EmptyState({icon,title,copy,action,onAction}:{icon:ReactNode;title:string;copy:string;action?:string;onAction?:()=>void}) {
   return <div className="aura-empty-state"><span>{icon}</span><h3>{title}</h3><p>{copy}</p>{action && <button onClick={onAction}>{action} <ArrowRight size={15}/></button>}</div>;
 }
 function JobRow({job,onClick,large=false}:{job:AnalysisJob;onClick:()=>void;large?:boolean}) {
@@ -240,7 +241,7 @@ function RecordingDetail({job,tab,setTab,onBack,onExport,chatMessages,chatInput,
     </>}
   </div>;
 }
-function ContentList({title,value,icon}:{title:string;value?:string;icon:React.ReactNode}) {
+function ContentList({title,value,icon}:{title:string;value?:string;icon:ReactNode}) {
   const items=lines(value);
   return <div className="aura-surface"><div className="aura-surface-heading"><div><h3>{title}</h3><p>Extracted from this recording</p></div></div>{items.length ? <div className="aura-content-list">{items.map((item,i)=><div key={i}><span>{icon}</span><p>{item}</p></div>)}</div> : <EmptyState icon={icon} title={'No '+title.toLowerCase()+' extracted'} copy="Aura did not identify any items in this recording."/>}</div>;
 }
