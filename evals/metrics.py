@@ -1,4 +1,9 @@
-"""Deterministic metrics for Aura's transcript and RAG evaluation."""
+"""Deterministic, reference-based metrics for Aura evaluations.
+
+These lexical metrics are deliberately transparent. They measure exact phrase
+coverage and token overlap; they are not semantic entailment or hallucination
+judges.
+"""
 from __future__ import annotations
 
 import re
@@ -51,7 +56,7 @@ def token_f1(prediction: str, reference: str) -> float:
 
 
 def fact_coverage(output: str, expected_facts: Sequence[str]) -> dict:
-    """Conservative phrase-level recall; this is not semantic entailment."""
+    """Conservative exact-phrase recall; not semantic entailment."""
     normalized_output = normalize(output)
     facts = [fact for fact in expected_facts if normalize(fact)]
     matched = [fact for fact in facts if normalize(fact) in normalized_output]
@@ -65,7 +70,40 @@ def fact_coverage(output: str, expected_facts: Sequence[str]) -> dict:
     }
 
 
+def forbidden_fact_hits(output: str, forbidden_facts: Sequence[str]) -> list[str]:
+    """Return forbidden phrases found verbatim after normalization."""
+    normalized_output = normalize(output)
+    return [
+        fact for fact in forbidden_facts
+        if normalize(fact) and normalize(fact) in normalized_output
+    ]
+
+
+def precision_recall_f1(
+    predicted: Iterable[str], expected: Iterable[str]
+) -> dict[str, float]:
+    """Set-based precision/recall/F1 for explicitly labelled fact IDs."""
+    predicted_set, expected_set = set(predicted), set(expected)
+    true_positive = len(predicted_set & expected_set)
+    precision = true_positive / len(predicted_set) if predicted_set else float(not expected_set)
+    recall = true_positive / len(expected_set) if expected_set else float(not predicted_set)
+    f1 = (
+        2 * precision * recall / (precision + recall)
+        if precision + recall else 1.0
+    )
+    return {
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "true_positive": true_positive,
+        "false_positive": len(predicted_set - expected_set),
+        "false_negative": len(expected_set - predicted_set),
+    }
+
+
 def recall_at_k(retrieved: Sequence[str], relevant: Iterable[str], k: int) -> float:
+    if k <= 0:
+        raise ValueError("k must be positive")
     relevant_set = set(relevant)
     if not relevant_set:
         return 1.0
@@ -91,7 +129,7 @@ def reciprocal_rank(retrieved: Sequence[str], relevant: Iterable[str]) -> float:
 
 
 def substring_supported(claim: str, source: str) -> bool:
-    """Conservative exact phrase support check; not a semantic entailment judge."""
+    """Conservative exact phrase support check; not semantic entailment."""
     normalized_claim = normalize(claim)
     normalized_source = normalize(source)
     return bool(normalized_claim) and normalized_claim in normalized_source
