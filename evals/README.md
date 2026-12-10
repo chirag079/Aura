@@ -36,7 +36,7 @@ The live suite calls the same production RAG, extraction, summarization, and tit
 ## Interpreting results
 
 - Phrase coverage, forbidden phrase checks, and token F1 are lexical proxies. They do not prove semantic entailment, completeness, or factual correctness.
-- Retrieval precision is calculated over returned, mapped chunks. Unmapped chunks are reported separately.
+- Retrieval ranking metrics include unmapped returned chunks as non-relevant results (reported separately), so unmapped content cannot inflate precision.
 - For an abstention query, an irrelevant lexical match is not labelled as relevant evidence; the live generation check determines whether Aura abstains.
 - Summary checks use human-authored required/forbidden phrases. They are not a substitute for a human review of the summary.
 - Latency is wall-clock time around each production function. Token usage and monetary cost are not available because the current production wrappers return plain strings without provider usage metadata.
