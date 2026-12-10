@@ -5,7 +5,7 @@ import re
 from collections import Counter
 from typing import Iterable, Sequence
 
-TOKEN_RE = re.compile(r"[\\w']+", re.UNICODE)
+TOKEN_RE = re.compile(r"[\w']+", re.UNICODE)
 
 
 def normalize(text: str) -> str:
@@ -48,6 +48,21 @@ def token_f1(prediction: str, reference: str) -> float:
     precision = overlap / sum(predicted.values())
     recall = overlap / sum(expected.values())
     return 2 * precision * recall / (precision + recall)
+
+
+def fact_coverage(output: str, expected_facts: Sequence[str]) -> dict:
+    """Conservative phrase-level recall; this is not semantic entailment."""
+    normalized_output = normalize(output)
+    facts = [fact for fact in expected_facts if normalize(fact)]
+    matched = [fact for fact in facts if normalize(fact) in normalized_output]
+    missing = [fact for fact in facts if normalize(fact) not in normalized_output]
+    return {
+        "fact_recall": len(matched) / len(facts) if facts else 1.0,
+        "matched_facts": matched,
+        "missing_facts": missing,
+        "matched_count": len(matched),
+        "expected_count": len(facts),
+    }
 
 
 def recall_at_k(retrieved: Sequence[str], relevant: Iterable[str], k: int) -> float:
