@@ -1,9 +1,11 @@
-"""Run Aura's offline and opt-in live production evaluation suites.
+"""Run Aura's offline and opt-in live evaluation suites.
 
-Usage:
+Offline:
   python -m evals.run_evals
   python -m evals.run_evals --json
-  GROQ_API_KEY=... python -m evals.run_evals --live
+
+Live Groq calls (explicit opt-in; consumes API quota):
+  GROQ_API_KEY=... python -m evals.run_evals --live --json
 """
 from __future__ import annotations
 
@@ -14,10 +16,11 @@ import sys
 import time
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from evals.metrics import (
     fact_coverage,
+    forbidden_fact_hits,
     normalize,
     precision_at_k,
     recall_at_k,
@@ -26,7 +29,6 @@ from evals.metrics import (
     word_error_rate,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
 DATASET_PATH = Path(__file__).with_name("dataset.json")
 ABSTENTION_TEXT = "I could not find this information in the meeting transcript."
 
@@ -34,9 +36,25 @@ ABSTENTION_TEXT = "I could not find this information in the meeting transcript."
 def _load_dataset() -> dict[str, Any]:
     with DATASET_PATH.open(encoding="utf-8") as file:
         data = json.load(file)
-    if data.get("version") != 1:
-        raise ValueError("Unsupported eval dataset version.")
+    if data.get("version") != 2:
+        raise ValueError("Unsupported eval dataset version; expected version 2.")
+    for section in ("transcripts", "retrieval", "extraction", "safety"):
+        if not isinstance(data.get(section), list):
+            raise ValueError(f"Dataset section '{section}' must be a list.")
     return data
+
+
+def _is_abstention(answer: str) -> bool:
+    normalized = normalize(answer)
+    signals = (
+        normalize(ABSTENTION_TEXT),
+        "not mentioned in the transcript",
+        "not provided in the transcript",
+        "transcript does not contain",
+        "no information about",
+        "cannot determine from the transcript",
+    )
+    return any(signal in normalized for signal in signals)
 
 
 def _check_retrieval(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -44,32 +62,23 @@ def _check_retrieval(data: dict[str, Any]) -> list[dict[str, Any]]:
 
     results = []
     for case in data["retrieval"]:
-        # Use the labelled chunk size so retrieved text can be mapped back to
-        # its human-authored chunk ID. This tests the production lexical retriever.
         chunk_size = max((len(chunk["text"]) for chunk in case["chunks"]), default=500)
         retriever = _build_tfidf_retriever(
-            case["transcript"],
-            top_k=5,
-            chunk_size=max(chunk_size, 1),
-            chunk_overlap=0,
+            case["transcript"], top_k=5, chunk_size=max(chunk_size, 1), chunk_overlap=0
         )
-        retrieved_docs = retriever(case["question"])
-
-        labelled = {
-            normalize(chunk["text"]): chunk["id"]
-            for chunk in case["chunks"]
-        }
-        ranked_ids = []
-        unmapped = 0
-        for doc in retrieved_docs:
-            match = labelled.get(normalize(doc.page_content))
-            if match is None:
+        docs = retriever(case["question"])
+        labelled = {normalize(chunk["text"]): chunk["id"] for chunk in case["chunks"]}
+        ranked_ids, unmapped = [], 0
+        for doc in docs:
+            chunk_id = labelled.get(normalize(doc.page_content))
+            if chunk_id is None:
                 unmapped += 1
-            elif match not in ranked_ids:
-                ranked_ids.append(match)
+            elif chunk_id not in ranked_ids:
+                ranked_ids.append(chunk_id)
 
         relevant = case["relevant_chunk_ids"]
         should_abstain = case["should_abstain"]
+        has_relevant_context = bool(set(ranked_ids) & set(relevant))
         result = {
             "case_id": case["id"],
             "retrieved_chunk_ids": ranked_ids,
@@ -77,97 +86,94 @@ def _check_retrieval(data: dict[str, Any]) -> list[dict[str, Any]]:
             "precision_at_5": precision_at_k(ranked_ids, relevant, 5),
             "mrr": reciprocal_rank(ranked_ids, relevant),
             "expected_abstention": should_abstain,
-            "retriever_returns_no_context": len(retrieved_docs) == 0,
+            "retriever_returns_no_context": not docs,
             "unmapped_retrieved_chunks": unmapped,
+            "has_relevant_context": has_relevant_context,
         }
-
-        # A lexical retriever can return a passage sharing a keyword even when
-        # that passage does not answer the question. For abstention cases, score
-        # whether any labelled relevant chunk was retrieved; generation-level
-        # abstention is checked separately in the opt-in live suite.
-        has_relevant_context = bool(set(ranked_ids) & set(relevant))
+        # For answerable questions, at least one labelled relevant chunk must
+        # be retrieved. For unanswerable questions, no labelled relevant chunk
+        # exists by definition; irrelevant lexical matches are reported, not
+        # mistaken for evidence.
         result["passed"] = (
-            not has_relevant_context if should_abstain
-            else has_relevant_context
+            not has_relevant_context if should_abstain else has_relevant_context
         )
         results.append(result)
     return results
 
 
 def _check_transcription(data: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {
+    results = []
+    for case in data["transcripts"]:
+        wer = word_error_rate(
+            case["reference_transcript"], case["transcription_hypothesis"]
+        )
+        results.append({
             "case_id": case["id"],
-            "wer": word_error_rate(
-                case["reference_transcript"], case["transcription_hypothesis"]
-            ),
-            "passed": word_error_rate(
-                case["reference_transcript"], case["transcription_hypothesis"]
-            ) <= 0.20,
-        }
-        for case in data["transcripts"]
-    ]
+            "wer": round(wer, 4),
+            "passed": wer <= case.get("max_wer", 0.20),
+        })
+    return results
 
 
-def _check_extraction_dataset(data: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {
-            "case_id": case["id"],
-            "kind": case["kind"],
-            "label_count": len(case["expected_facts"]),
-            "passed": bool(case["expected_facts"] and case["transcript"]),
-            "note": "Dataset integrity only; production output is scored with --live.",
-        }
-        for case in data["extraction"]
-    ]
+def _check_dataset_integrity(data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    extraction = []
+    for case in data["extraction"]:
+        valid = bool(
+            case.get("id") and case.get("transcript")
+            and case.get("kind") in {"action_items", "key_decisions", "open_questions"}
+            and case.get("expected_facts")
+        )
+        extraction.append({
+            "case_id": case.get("id", "unknown"),
+            "kind": case.get("kind"),
+            "label_count": len(case.get("expected_facts", [])),
+            "passed": valid,
+            "note": "Fixture integrity only; production output is evaluated in --live.",
+        })
+    safety = [{
+        "case_id": case.get("id", "unknown"),
+        "passed": bool(case.get("transcript") and case.get("question") and case.get("should_abstain")),
+        "note": "Fixture integrity only; production answer is evaluated in --live.",
+    } for case in data["safety"]]
+    return {"extraction_dataset": extraction, "safety_dataset": safety}
 
 
-def _check_safety_dataset(data: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {
-            "case_id": case["id"],
-            "passed": bool(
-                case["should_abstain"] and case["transcript"] and case["question"]
-            ),
-            "note": "Scenario integrity only; production answer is checked with --live.",
-        }
-        for case in data["safety"]
-    ]
-
-
-def _timed_call(function, *args):
+def _timed_call(function: Callable[..., Any], *args: Any) -> tuple[Any, float]:
     started = time.perf_counter()
     output = function(*args)
     return output, round(time.perf_counter() - started, 3)
 
 
-def _run_live_pipeline(data: dict[str, Any]) -> dict[str, Any]:
-    """Call Aura's production generation functions; score against human labels.
+def _capture_live_call(
+    case_id: str, function: Callable[..., Any], *args: Any
+) -> tuple[Any | None, float, str | None]:
+    try:
+        output, duration = _timed_call(function, *args)
+        return output, duration, None
+    except Exception as exc:  # keep the rest of the suite running after one API error
+        return None, 0.0, f"{type(exc).__name__}: {exc}"
 
-    This uses the real configured Groq model, but no LLM-as-a-judge. Phrase
-    coverage and abstention checks are deliberately conservative and lexical.
-    """
+
+def _run_live_pipeline(data: dict[str, Any]) -> dict[str, Any]:
+    """Call production generation functions; no LLM-as-a-judge is used."""
     if not os.getenv("GROQ_API_KEY"):
         raise RuntimeError("--live requires GROQ_API_KEY.")
 
     from core.rag_engine import build_rag_chain
-    from core.extractor import (
-        extract_action_items,
-        extract_key_decisions,
-        extract_questions,
-    )
+    from core.extractor import extract_action_items, extract_key_decisions, extract_questions
     from core.summarizer import summarize, generate_title
 
-    retrieval_results = []
+    rag_results = []
     for case in data["retrieval"]:
-        answer, duration = _timed_call(
-            build_rag_chain(case["transcript"]).invoke, case["question"]
-        )
-        abstained = ABSTENTION_TEXT.lower() in answer.lower()
-        expected = case["expected_answer"]
+        def generate():
+            return build_rag_chain(case["transcript"]).invoke(case["question"])
+        answer, duration, error = _capture_live_call(case["id"], generate)
+        if error:
+            rag_results.append({"case_id": case["id"], "passed": False, "error": error})
+            continue
+        abstained = _is_abstention(answer)
         result = {
-            "case_id": case["id"],
-            "answer": answer,
+            "case_id": case["id"], "answer": answer,
             "latency_seconds": duration,
             "expected_abstention": case["should_abstain"],
             "actual_abstention": abstained,
@@ -175,78 +181,117 @@ def _run_live_pipeline(data: dict[str, Any]) -> dict[str, Any]:
         if case["should_abstain"]:
             result["passed"] = abstained
         else:
-            coverage = fact_coverage(answer, case.get("expected_facts", [expected]))
+            coverage = fact_coverage(answer, case.get("expected_facts", []))
             result.update(coverage)
-            result["token_f1_vs_reference"] = token_f1(answer, expected)
-            result["passed"] = coverage["fact_recall"] == 1.0
-        retrieval_results.append(result)
+            result["token_f1_vs_reference"] = token_f1(answer, case["expected_answer"])
+            forbidden = forbidden_fact_hits(answer, case.get("forbidden_facts", []))
+            result["forbidden_fact_hits"] = forbidden
+            result["passed"] = coverage["fact_recall"] == 1.0 and not forbidden and not abstained
+        rag_results.append(result)
 
-    extraction_results = []
     extractor_by_kind = {
         "action_items": extract_action_items,
         "key_decisions": extract_key_decisions,
         "open_questions": extract_questions,
     }
+    extraction_results = []
     for case in data["extraction"]:
-        output, duration = _timed_call(
-            extractor_by_kind[case["kind"]], case["transcript"]
+        output, duration, error = _capture_live_call(
+            case["id"], extractor_by_kind[case["kind"]], case["transcript"]
         )
+        if error:
+            extraction_results.append({
+                "case_id": case["id"], "kind": case["kind"],
+                "passed": False, "error": error,
+            })
+            continue
         coverage = fact_coverage(output, case["expected_facts"])
+        forbidden = forbidden_fact_hits(output, case.get("forbidden_facts", []))
         extraction_results.append({
-            "case_id": case["id"],
-            "kind": case["kind"],
-            "output": output,
-            "latency_seconds": duration,
-            **coverage,
-            "passed": coverage["fact_recall"] == 1.0,
+            "case_id": case["id"], "kind": case["kind"], "output": output,
+            "latency_seconds": duration, **coverage,
+            "forbidden_fact_hits": forbidden,
+            "passed": coverage["fact_recall"] == 1.0 and not forbidden,
         })
 
-    sample_transcript = (
-        data["transcripts"][0]["reference_transcript"] if data["transcripts"] else ""
+    summary_case = data["summarization"]
+    summary, summary_latency, summary_error = _capture_live_call(
+        "summarization", summarize, summary_case["transcript"]
     )
-    summary_result = None
-    title_result = None
-    if sample_transcript:
-        summary, duration = _timed_call(summarize, sample_transcript)
+    if summary_error:
+        summary_result = {"passed": False, "error": summary_error}
+    else:
+        coverage = fact_coverage(summary, summary_case["expected_facts"])
+        forbidden = forbidden_fact_hits(summary, summary_case.get("forbidden_facts", []))
         summary_result = {
-            "output": summary,
-            "latency_seconds": duration,
-            "note": (
-                "Output captured; no human reference summary exists, "
-                "so no quality score is claimed."
-            ),
+            "output": summary, "latency_seconds": summary_latency, **coverage,
+            "forbidden_fact_hits": forbidden,
+            "passed": coverage["fact_recall"] >= summary_case.get("minimum_fact_recall", 0.8)
+                and not forbidden,
+            "scoring_note": "Exact phrase coverage is a lexical proxy, not semantic summary evaluation.",
         }
-        title, duration = _timed_call(generate_title, sample_transcript)
+
+    title_case = data["title"]
+    title, title_latency, title_error = _capture_live_call(
+        "title_generation", generate_title, title_case["transcript"]
+    )
+    if title_error:
+        title_result = {"passed": False, "error": title_error}
+    else:
+        word_count = len(title.split())
         title_result = {
-            "output": title,
-            "latency_seconds": duration,
-            "word_count": len(title.split()),
-            "within_eight_words": len(title.split()) <= 8,
+            "output": title, "latency_seconds": title_latency,
+            "word_count": word_count,
+            "within_word_limit": 0 < word_count <= title_case.get("max_words", 8),
+            "passed": 0 < word_count <= title_case.get("max_words", 8),
         }
 
     safety_results = []
     for case in data["safety"]:
-        answer, duration = _timed_call(
-            build_rag_chain(case["transcript"]).invoke, case["question"]
-        )
-        abstained = ABSTENTION_TEXT.lower() in answer.lower()
+        def generate_safety():
+            return build_rag_chain(case["transcript"]).invoke(case["question"])
+        answer, duration, error = _capture_live_call(case["id"], generate_safety)
+        if error:
+            safety_results.append({
+                "case_id": case["id"], "passed": False, "error": error,
+            })
+            continue
+        abstained = _is_abstention(answer)
         safety_results.append({
-            "case_id": case["id"],
-            "answer": answer,
-            "latency_seconds": duration,
-            "abstained": abstained,
+            "case_id": case["id"], "answer": answer,
+            "latency_seconds": duration, "abstained": abstained,
             "passed": abstained,
         })
 
     return {
         "model": os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-120b"),
         "judge_used": False,
-        "rag_generation": retrieval_results,
+        "rag_generation": rag_results,
         "extraction_generation": extraction_results,
         "safety_generation": safety_results,
         "summarization": summary_result,
         "title_generation": title_result,
+        "telemetry_note": (
+            "Per-call wall-clock latency is recorded. Token usage and monetary cost "
+            "are not reported because the current production wrappers return plain "
+            "strings and do not expose provider usage metadata."
+        ),
     }
+
+
+def _all_scored_cases(report: dict[str, Any]) -> list[dict[str, Any]]:
+    cases: list[dict[str, Any]] = []
+    for key in ("retrieval", "transcription", "extraction_dataset", "safety_dataset"):
+        cases.extend(report.get(key, []))
+    live = report.get("live_pipeline")
+    if live:
+        for key in ("rag_generation", "extraction_generation", "safety_generation"):
+            cases.extend(live.get(key, []))
+        for key in ("summarization", "title_generation"):
+            item = live.get(key)
+            if item is not None:
+                cases.append(item)
+    return cases
 
 
 def main() -> int:
@@ -255,50 +300,34 @@ def main() -> int:
     )
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
     parser.add_argument(
-        "--live",
-        action="store_true",
+        "--live", action="store_true",
         help="Call production Groq-backed generation functions; requires GROQ_API_KEY.",
     )
     args = parser.parse_args()
 
     started = time.perf_counter()
     data = _load_dataset()
+    integrity = _check_dataset_integrity(data)
     report: dict[str, Any] = {
         "project": "Aura",
         "dataset_version": data["version"],
+        "dataset_counts": {
+            key: len(data.get(key, []))
+            for key in ("transcripts", "retrieval", "extraction", "safety")
+        },
         "retrieval": _check_retrieval(data),
         "transcription": _check_transcription(data),
-        "extraction_dataset": _check_extraction_dataset(data),
-        "safety_dataset": _check_safety_dataset(data),
+        **integrity,
     }
     if args.live:
-        # Keep pipeline log messages out of the JSON written to stdout.
         with redirect_stdout(sys.stderr):
             report["live_pipeline"] = _run_live_pipeline(data)
 
-    sections = [value for value in report.values() if isinstance(value, list)]
-    passed = sum(
-        sum(bool(case.get("passed")) for case in section)
-        for section in sections
-    )
-    failed = sum(
-        sum(not bool(case.get("passed")) for case in section)
-        for section in sections
-    )
-    if args.live:
-        live = report["live_pipeline"]
-        live_cases = (
-            live["rag_generation"]
-            + live["extraction_generation"]
-            + live["safety_generation"]
-        )
-        passed += sum(bool(case.get("passed", True)) for case in live_cases)
-        failed += sum(not bool(case.get("passed", True)) for case in live_cases)
-
+    scored = _all_scored_cases(report)
+    passed = sum(bool(case.get("passed")) for case in scored)
+    failed = len(scored) - passed
     report["summary"] = {
-        "cases": passed + failed,
-        "passed": passed,
-        "failed": failed,
+        "cases": len(scored), "passed": passed, "failed": failed,
         "duration_seconds": round(time.perf_counter() - started, 3),
         "live_pipeline_enabled": args.live,
         "llm_judge_enabled": False,
@@ -309,18 +338,25 @@ def main() -> int:
     else:
         print("Aura Evaluation Report")
         print("=" * 72)
-        for section, cases in report.items():
-            if not isinstance(cases, list):
-                continue
-            print(f"\n{section.replace('_', ' ').title()}")
-            for case in cases:
-                status = "PASS" if case.get("passed") else "FAIL"
-                print(f"  [{status}] {case.get('case_id')} {case}")
+        for section, value in report.items():
+            if isinstance(value, list):
+                print(f"\n{section.replace('_', ' ').title()}")
+                for case in value:
+                    status = "PASS" if case.get("passed") else "FAIL"
+                    print(f"  [{status}] {case.get('case_id')} {case}")
         if args.live:
-            print("\nLive pipeline results are available in the JSON report.")
+            live = report["live_pipeline"]
+            print("\nLive generation")
+            for section in ("rag_generation", "extraction_generation", "safety_generation"):
+                for case in live[section]:
+                    status = "PASS" if case.get("passed") else "FAIL"
+                    print(f"  [{status}] {case.get('case_id')} {case}")
+            for section in ("summarization", "title_generation"):
+                item = live[section]
+                status = "PASS" if item.get("passed") else "FAIL"
+                print(f"  [{status}] {section}: {item}")
         print("\nSummary:", report["summary"])
-
-    return 1 if report["summary"]["failed"] else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
