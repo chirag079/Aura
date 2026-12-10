@@ -68,13 +68,27 @@ def _check_retrieval(data: dict[str, Any]) -> list[dict[str, Any]]:
         )
         docs = retriever(case["question"])
         labelled = {normalize(chunk["text"]): chunk["id"] for chunk in case["chunks"]}
-        ranked_ids, unmapped = [], 0
+        ranked_ids, metric_ranked_ids, unmapped = [], [], 0
+        normalized_labels = [(normalize(chunk["text"]), chunk["id"]) for chunk in case["chunks"]]
         for doc in docs:
-            chunk_id = labelled.get(normalize(doc.page_content))
+            doc_text = normalize(doc.page_content)
+            chunk_id = labelled.get(doc_text)
+            if chunk_id is None:
+                # The production splitter can divide a labelled sentence at a
+                # character boundary. Map a fragment back to its containing
+                # human-labelled chunk where possible.
+                chunk_id = next(
+                    (label_id for label_text, label_id in normalized_labels
+                     if doc_text and (doc_text in label_text or label_text in doc_text)),
+                    None,
+                )
             if chunk_id is None:
                 unmapped += 1
-            elif chunk_id not in ranked_ids:
-                ranked_ids.append(chunk_id)
+                metric_ranked_ids.append(f"__unmapped_{unmapped}__")
+            else:
+                if chunk_id not in ranked_ids:
+                    ranked_ids.append(chunk_id)
+                    metric_ranked_ids.append(chunk_id)
 
         relevant = case["relevant_chunk_ids"]
         should_abstain = case["should_abstain"]
@@ -82,11 +96,14 @@ def _check_retrieval(data: dict[str, Any]) -> list[dict[str, Any]]:
         result = {
             "case_id": case["id"],
             "retrieved_chunk_ids": ranked_ids,
-            "recall_at_5": recall_at_k(ranked_ids, relevant, 5),
-            "precision_at_5": precision_at_k(ranked_ids, relevant, 5),
-            "mrr": reciprocal_rank(ranked_ids, relevant),
+            "retrieval_ranked_ids": metric_ranked_ids,
+            "recall_at_5": recall_at_k(metric_ranked_ids, relevant, 5) if relevant else None,
+            "precision_at_5": precision_at_k(metric_ranked_ids, relevant, 5),
+            "mrr": reciprocal_rank(metric_ranked_ids, relevant),
+            "recall_defined": bool(relevant),
             "expected_abstention": should_abstain,
             "retriever_returns_no_context": not docs,
+            "irrelevant_context_returned": bool(docs) and not has_relevant_context,
             "unmapped_retrieved_chunks": unmapped,
             "has_relevant_context": has_relevant_context,
         }
