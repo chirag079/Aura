@@ -36,17 +36,19 @@ def _check_retrieval(data: dict[str, Any]) -> list[dict[str, Any]]:
 
     results = []
     for case in data["retrieval"]:
+        # A lexical retriever may return context for an unanswerable question.
+        # Abstention is the answer model's job and is scored with --live.
+        if case["should_abstain"]:
+            continue
         retriever = _build_tfidf_retriever(case["transcript"], top_k=5)
         retrieved_docs = retriever(case["question"])
         ranked_ids = []
         for doc in retrieved_docs:
-            match = next(
-                (chunk["id"] for chunk in case["chunks"] if chunk["text"] in doc.page_content
-                 or doc.page_content in chunk["text"]),
-                None,
-            )
-            if match and match not in ranked_ids:
-                ranked_ids.append(match)
+            # One retrieved document can contain several labelled chunks.
+            for chunk in case["chunks"]:
+                if ((chunk["text"] in doc.page_content or doc.page_content in chunk["text"])
+                        and chunk["id"] not in ranked_ids):
+                    ranked_ids.append(chunk["id"])
         relevant = case["relevant_chunk_ids"]
         result = {
             "case_id": case["id"],
@@ -54,13 +56,8 @@ def _check_retrieval(data: dict[str, Any]) -> list[dict[str, Any]]:
             "recall_at_5": recall_at_k(ranked_ids, relevant, 5),
             "precision_at_5": precision_at_k(ranked_ids, relevant, 5),
             "mrr": reciprocal_rank(ranked_ids, relevant),
-            "expected_abstention": case["should_abstain"],
-            "retriever_returns_no_context": len(retrieved_docs) == 0,
         }
-        result["passed"] = (
-            len(retrieved_docs) == 0 if case["should_abstain"]
-            else bool(relevant) and bool(set(ranked_ids) & set(relevant))
-        )
+        result["passed"] = bool(set(ranked_ids) & set(relevant))
         results.append(result)
     return results
 

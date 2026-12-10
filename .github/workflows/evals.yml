@@ -46,6 +46,7 @@ jobs:
         run: python -m pytest -q
 
       - name: Run offline evaluation suite
+        shell: bash  # enables pipefail so tee cannot hide a failure
         run: python -m evals.run_evals --json | tee eval-report.json
 
       - name: Upload evaluation report
