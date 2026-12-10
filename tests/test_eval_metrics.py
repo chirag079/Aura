@@ -64,6 +64,10 @@ def test_retrieval_metrics_validate_k():
         recall_at_k(["a"], ["a"], -1)
 
 
+def test_unmapped_retrieval_chunks_reduce_precision():
+    assert precision_at_k(["relevant", "__unmapped_1"], {"relevant"}, 5) == 0.5
+
+
 def test_no_relevant_retrieval_chunks_are_defined():
     assert recall_at_k(["a"], [], 5) == 1.0
     assert reciprocal_rank(["a"], []) == 0.0
