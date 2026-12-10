@@ -32,12 +32,16 @@
         }
       ],
       "expected_answer": "Ravi owns customer onboarding.",
+      "expected_facts": [
+        "Ravi",
+        "customer onboarding"
+      ],
       "should_abstain": false
     },
     {
       "id": "retrieval_abstention",
       "transcript": "Maya will send the revised budget to the finance team by Friday. Ravi owns customer onboarding.",
-      "question": "What was the approved marketing budget?",
+      "question": "What is Ravi's favourite colour?",
       "relevant_chunk_ids": [],
       "chunks": [
         {
