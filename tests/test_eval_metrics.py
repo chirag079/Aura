@@ -1,5 +1,5 @@
 from evals.metrics import (
-    exact_match, precision_at_k, recall_at_k, reciprocal_rank,
+    exact_match, fact_coverage, precision_at_k, recall_at_k, reciprocal_rank,
     token_f1, word_error_rate,
 )
 
@@ -18,6 +18,12 @@ def test_exact_match_normalizes_case_and_punctuation():
 
 def test_token_f1_partial_overlap():
     assert 0.0 < token_f1("Ravi owns onboarding", "Ravi owns customer onboarding") < 1.0
+
+
+def test_fact_coverage_matches_normalized_phrases():
+    result = fact_coverage("Maya will send the revised budget to Finance by Friday.", ["Maya", "revised budget", "Friday", "Ravi"])
+    assert result["fact_recall"] == 0.75
+    assert result["missing_facts"] == ["Ravi"]
 
 
 def test_retrieval_metrics():
