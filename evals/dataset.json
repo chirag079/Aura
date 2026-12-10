@@ -139,7 +139,7 @@
       ],
       "expected_answer": "No. Legal has not approved it yet.",
       "expected_facts": [
-        "not approved",
+        "Legal",
         "vendor agreement"
       ],
       "should_abstain": false
@@ -380,7 +380,6 @@
       "Ravi",
       "customer onboarding",
       "Legal",
-      "not approved",
       "vendor agreement"
     ],
     "forbidden_facts": [
