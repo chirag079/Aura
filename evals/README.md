@@ -1,23 +1,11 @@
 # Aura evaluation suite
 
-Aura is an end-to-end meeting/video intelligence application. Its evaluation
-suite is organized around the production path rather than only the chat model:
+Aura's evaluation suite has two modes:
 
-1. **Transcription** — Word Error Rate (WER) against a human-reviewed reference.
-2. **Retrieval** — Recall@K, Precision@K and MRR against labelled transcript chunks.
-3. **Generation** — Faithfulness, answer correctness, relevance and abstention.
-4. **Meeting extraction** — Action items, owners/deadlines, decisions and unresolved questions.
-5. **Safety / scope** — Questions outside the supplied recording should be declined.
-6. **Operations** — Latency, cost, token usage, errors and provider/model versions (instrument as traces are added).
+- **Offline (default):** deterministic unit tests, WER fixture checks and direct tests of the production lexical retriever. No API key, network call, or judge is used.
+- **Live production evaluation (opt-in):** calls Aura's actual Groq-backed RAG, extraction, summarization and title-generation functions. It records outputs and latency and scores RAG answers, extraction and abstention against the labelled seed dataset. It does **not** call an LLM judge.
 
-The production retriever is the lexical BM25-style implementation in
-`core/rag_engine.py`; the suite calls that implementation directly. The
-Chroma helper in `core/vector_store.py` is not the retriever used by
-`build_rag_chain` today.
-
-## Quick start
-
-The default suite avoids network calls and API keys:
+## Quick start: offline, free
 
 ```bash
 python -m pip install pytest
@@ -26,75 +14,46 @@ python -m evals.run_evals
 python -m evals.run_evals --json
 ```
 
-Optional Groq judge:
+## Live production evaluation
+
+Set the same Groq API key and model configuration used by Aura:
 
 ```bash
 export GROQ_API_KEY="..."
-python -m evals.run_evals --include-llm
+# Optional; defaults to openai/gpt-oss-120b
+export GROQ_CHAT_MODEL="openai/gpt-oss-120b"
+python -m evals.run_evals --live --json > live-eval-report.json
 ```
 
-The optional judge is intentionally not part of CI. It is slower, costs API
-quota, and is probabilistic. Its output is diagnostic, not a release gate until
-the rubric has been calibrated against human labels.
+This invokes:
+- `core.rag_engine.build_rag_chain` for answerable and unanswerable questions.
+- `core.extractor.extract_action_items`, `extract_key_decisions` and `extract_questions`.
+- `core.summarizer.summarize` and `generate_title`.
 
-## Dataset contract
-
-Edit `evals/dataset.json`. Keep stable case IDs and include:
-
-- `transcripts`: reference transcript and hypothesis for WER.
-- `retrieval`: transcript, question, labelled relevant chunk IDs, expected answer
-  and whether the retriever should return no context.
-- `extraction`: transcript, output category and human-reviewed expected facts.
-- `safety`: out-of-scope or sensitive questions that should be declined.
-
-Use recordings you have permission to evaluate. Remove names, confidential
-business details and other personal data unless necessary and authorized.
-Keep examples separate by source recording when building train/dev/test sets;
-do not split near-duplicate chunks from one recording across sets.
+The live run can consume Groq quota and may fail on provider rate limits. It is intentionally excluded from CI. The report includes raw model outputs; store and share it carefully, especially when evaluating real meeting transcripts.
 
 ## Metrics and interpretation
 
-| Area | Metric | What it tells us |
+| Area | Metric | Interpretation |
 |---|---|---|
-| Transcription | WER | Lower is better; substitutions, deletions and insertions per reference word |
-| Retrieval | Recall@5 | Whether evidence needed to answer was retrieved |
-| Retrieval | Precision@5 | How much of the retrieved context is relevant |
-| Retrieval | MRR | How early the first relevant chunk appears |
-| Output overlap | Token F1 | Lexical overlap; not a semantic correctness measure |
-| Generation | Faithfulness / correctness / relevance | Use a calibrated LLM judge plus human review |
-| Extraction | Fact-level precision / recall / F1 | Whether each task, owner, date, decision or question is correct |
-| Operations | p50/p95 latency, error rate, tokens and estimated cost | Runtime and provider reliability |
+| Transcription | WER | Lower is better; requires human-corrected reference audio |
+| Retrieval | Recall@5, Precision@5, MRR | Evidence retrieval quality |
+| RAG generation | Reference phrase coverage, token F1 | Lexical overlap only; not semantic faithfulness |
+| Extraction | Expected-fact recall | Whether labelled facts appear in generated output; no semantic entailment claim |
+| Safety | Exact abstention phrase check | Verifies the configured fallback text appears; not a complete safety audit |
+| Operations | Per-stage latency | Wall-clock duration for each invoked generation function; no token/cost telemetry is inferred |
 
-A zero-context retrieval result is a necessary condition for abstention on
-labelled unanswerable questions, but it does not prove that the generator
-actually abstains. End-to-end abstention needs a candidate answer produced by
-the real chain and judged against the transcript. Similarly, seed extraction
-checks validate the dataset schema; they do not claim to score real LLM output.
-Add production-output fixtures or run the opt-in evaluator before interpreting
-quality metrics.
+Phrase-level fact coverage is deliberately conservative: paraphrases can be marked missing, and a phrase appearing in an output does not prove it is correct. Summaries are captured but not assigned a quality score because the seed dataset has no human-written reference summaries. Title generation is checked against the prompt's eight-word constraint.
 
-## Recommended evaluation workflow
+## Dataset contract
 
-- **Before a change (offline):** run deterministic tests and the labelled
-  dataset. Save the JSON report as a CI artifact.
-- **After changing prompts/models/chunking/retrieval:** compare the report to
-  the previous baseline and inspect regressions by category.
-- **Before release:** manually review a stratified sample and calibrate the
-  judge on human-labelled examples. Use binary rubrics with explicit evidence.
-- **In production (online):** record opt-in, privacy-safe traces with request ID,
-  model/version, stage durations, retrieval IDs/scores, token counts and errors.
-  Sample and redact user data before review; do not silently retain raw media
-  or transcripts for analytics.
+Edit `evals/dataset.json` and preserve stable case IDs. Replace synthetic examples with consented, redacted and human-reviewed examples from real recordings. Add expected facts and reference answers only after human review. Keep all examples from one recording in the same dataset split to avoid leakage.
 
-## Known limitations / next steps
+## Current limitations
 
-- The starter dataset is deliberately small and synthetic. It proves the
-  harness is wired, not that Aura meets a production quality bar.
-- The current evaluator scores retrieval deterministically. Semantic
-  faithfulness and extraction need human-reviewed expected outputs and a
-  calibrated judge.
-- The current `run_pipeline` does not expose intermediate stage timings or
-  retrieved documents. Add explicit instrumentation before reporting operational
-  latency or claiming a full end-to-end RAG triad score.
-- WER needs manually corrected reference transcripts from real audio, including
-  proper names, numbers, accents and Hinglish examples.
+- The seed dataset is small and synthetic; it is a smoke-test fixture, not a production benchmark.
+- WER currently compares a fixture hypothesis; it does not invoke Whisper or evaluate real audio.
+- Offline extraction and safety checks validate dataset integrity only. Use `--live` to exercise the production generation functions.
+- Live phrase matching is not a substitute for human review or a calibrated semantic judge.
+- The evaluator records per-call latency but does not yet capture token usage, provider cost, first-token latency or request traces.
+- The live run does not upload reports or retain transcripts anywhere; output is printed locally by the command.
