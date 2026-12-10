@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from evals.metrics import (
-    fact_coverage, precision_at_k, recall_at_k, reciprocal_rank, word_error_rate,
+    fact_coverage, precision_at_k, recall_at_k, reciprocal_rank, token_f1, word_error_rate,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,9 +133,7 @@ def _run_live_pipeline(data: dict[str, Any]) -> dict[str, Any]:
         else:
             coverage = fact_coverage(answer, [expected])
             result.update(coverage)
-            result["token_f1_vs_reference"] = __import__(
-                "evals.metrics", fromlist=["token_f1"]
-            ).token_f1(answer, expected)
+            result["token_f1_vs_reference"] = token_f1(answer, expected)
             result["passed"] = coverage["fact_recall"] == 1.0
         retrieval_results.append(result)
 
@@ -150,6 +148,7 @@ def _run_live_pipeline(data: dict[str, Any]) -> dict[str, Any]:
         extraction_results.append({
             "case_id": case["id"], "kind": case["kind"], "output": output,
             "latency_seconds": duration, **fact_coverage(output, case["expected_facts"]),
+            "passed": fact_coverage(output, case["expected_facts"])["fact_recall"] == 1.0,
         })
 
     sample_transcript = data["transcripts"][0]["reference_transcript"] if data["transcripts"] else ""
