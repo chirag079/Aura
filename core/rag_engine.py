@@ -24,11 +24,21 @@ def _tokens(text: str) -> list[str]:
     return [token.lower() for token in TOKEN_PATTERN.findall(text)]
 
 
-def _build_tfidf_retriever(transcript: str, top_k: int = 5):
+def _build_tfidf_retriever(
+    transcript: str,
+    top_k: int = 5,
+    chunk_size: int = 500,
+    chunk_overlap: int = 50,
+):
     """Build a small in-memory TF-IDF retriever using only Python's stdlib."""
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive.")
+    if chunk_overlap < 0 or chunk_overlap >= chunk_size:
+        raise ValueError("chunk_overlap must be non-negative and smaller than chunk_size.")
+
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size=500,
-        chunk_overlap=50,
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
         separators=["\n\n", "\n", ". ", " ", ""],
     )
     chunks = [chunk.strip() for chunk in splitter.split_text(transcript) if chunk.strip()]
